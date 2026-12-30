@@ -21,6 +21,12 @@ try {
   for (const s of ["styrke", "klatring", "padel", "sykling"]) say(`Gjenkjenner ${s}`, acts.some((a) => sportOf(a.activityType?.typeKey) === s));
   say("Andre idretter finnes", acts.some((a) => !sportOf(a.activityType?.typeKey)));
   say("Pulssone CYCLING eller DEFAULT", data.heartRateZones.some((z) => ["CYCLING", "DEFAULT"].includes(z.sport) && typeof z.zone3Floor === "number"));
+  const named = acts.filter((a) => /padel/i.test(a.activityName ?? ""));
+  say("Økt med padel i navnet", named.length);
+  for (const k of ["tennis", "tennis_v2", "racket", "racquet", "squash", "platform", "pickleball", "badminton", "other", "cardio", "hiit", "multi_sport", "walking", "running"]) {
+    say(`Type med ${k} finnes`, acts.some((a) => String(a.activityType?.typeKey).includes(k)));
+    say(`Padel i navnet og type med ${k}`, named.some((a) => String(a.activityType?.typeKey).includes(k)));
+  }
   for (const h of [0, 24, 72]) analyse(data, new Date(Date.parse(data.fetchedAt) + h * 3.6e6));
   say("Beregningene kjører uten feil", true);
 } catch (e) { console.log(`Feilet (${e?.name})`); process.exit(1); }
