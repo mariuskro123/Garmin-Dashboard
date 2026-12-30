@@ -14,15 +14,19 @@ import sys
 import tempfile
 import threading
 import unittest
-from datetime import date, datetime, timedelta
+import zipfile
+from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
+from garmin_fit_sdk import Encoder, Profile
+
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+import fit_fil  # noqa: E402
 import garmin_test  # noqa: E402
 import hent_data  # noqa: E402
 import kryptering  # noqa: E402
@@ -45,6 +49,35 @@ def activity(number: int, back: int, **extra) -> dict:
     return {"activityId": number, "startTimeLocal": f"{iso(back)} 10:00:00", "activityName": LEAK,
             "activityTrainingLoad": 98765.4, "hrTimeInZone_1": 98765.4, "ownerFullName": "NAVN",
             "startLatitude": 59.9, **extra}
+
+
+def fit_zip(seconds=120, pause=()) -> bytes:
+    """En liten øktfil med ett punkt i sekundet, også med posisjon."""
+    encoder, begin = Encoder(), datetime(2026, 12, 1, 10, tzinfo=timezone.utc)
+    num = Profile["mesg_num"]
+    encoder.write_mesg({"mesg_num": num["FILE_ID"], "type": "activity", "time_created": begin})
+    for n in range(seconds):
+        if n not in pause:
+            encoder.write_mesg({"mesg_num": num["RECORD"], "timestamp": begin + timedelta(seconds=n),
+                                "heart_rate": 100 + n // 10, "position_lat": 599000000,
+                                "position_long": 107000000, "enhanced_speed": 8.26})
+    for kind, extra in (("active", {"repetitions": 8, "weight": 60.0}), ("rest", {})):
+        encoder.write_mesg({"mesg_num": num["SET"], "timestamp": begin, "set_type": kind,
+                            "duration": 30.0, **extra})
+    encoder.write_mesg({"mesg_num": num["LAP"], "timestamp": begin, "total_timer_time": 120.0,
+                        "avg_heart_rate": 105, "start_position_lat": 599000000})
+    for kind in ("climb_active", "run_active"):
+        encoder.write_mesg({"mesg_num": num["SPLIT"], "timestamp": begin, "split_type": kind,
+                            "total_timer_time": 60.0})
+    encoder.write_mesg({"mesg_num": num["TIME_IN_ZONE"], "timestamp": begin,
+                        "reference_mesg": "session", "hr_zone_high_boundary": [98, 117, 137]})
+    file = io.BytesIO()
+    with zipfile.ZipFile(file, "w") as archive:
+        archive.writestr("1_ACTIVITY.fit", bytes(encoder.close()))
+    return file.getvalue()
+
+
+FIT = fit_zip()
 
 
 class FakeGarmin(BaseHTTPRequestHandler):
@@ -81,6 +114,14 @@ class FakeGarmin(BaseHTTPRequestHandler):
                     if query["startDate"] <= a["startTimeLocal"][:10] <= query["endDate"]]
             offset = int(query["start"])
             return self.reply(200, rows[offset:offset + int(query["limit"])])
+        if "activity-service" in path or "download-service" in path:
+            if path.rstrip("/").split("/")[-1] == "7" and config.get("manual"):
+                return self.reply(404, LEAK.encode())
+            if "download" in path:
+                return self.reply(200, config.get("file", FIT))
+            return self.reply(200, {"activityName": LEAK, "summaryDTO": {
+                "directWorkoutRpe": config.get("value", NUMBER), "startLatitude": 59.9,
+                "otherLongitude": 59.9, "minHR": None}})
         start, end = ((query["startDate"], query["endDate"]) if "startDate" in query
                       else path.split("/")[-2:])
         kind = next(k for part, k in {
@@ -203,7 +244,59 @@ class FetchTest(unittest.TestCase):
         ids = {a["activityId"] for a in data["activities"]}
         self.assertNotIn(5, ids)  # slettet hos Garmin i perioden
         self.assertIn(100, ids)  # utenfor perioden, beholdes
-        self.assertEqual(len(self.config["paths"]), 8)
+        # 8 kall for dager og økter. 12 økter i perioden, og filene deres er alt lagret.
+        self.assertEqual(len(self.config["paths"]), 8 + 12)
+        self.assertNotIn("5", data["activityDetails"])
+        self.assertEqual(data["activityDetails"]["6"]["summary"]["directWorkoutRpe"], 111)
+        self.assertEqual(data["activityDetails"]["14"]["summary"]["directWorkoutRpe"], NUMBER)
+        self.assertIn("curve", data["activityDetails"]["6"])
+
+    def test_activity_details(self):
+        data = self.fetch(manual=True)
+        self.assertEqual(len(data["activityDetails"]), 150)
+        self.assertEqual(data["activityDetails"]["7"], {"file": "mangler"})
+        detail = data["activityDetails"]["8"]
+        self.assertEqual(detail["summary"], {"directWorkoutRpe": NUMBER})
+        self.assertEqual(detail["file"], "ok")
+        self.assertEqual(detail["curve"], {"step": 10, "heartRate": list(range(100, 112)),
+                                           "speed": [8.3] * 12})
+        self.assertEqual(detail["sets"], [
+            {"set_type": "active", "duration": 30.0, "repetitions": 8, "weight": 60.0},
+            {"set_type": "rest", "duration": 30.0}])
+        self.assertEqual(detail["laps"], [{"total_timer_time": 120.0, "avg_heart_rate": 105}])
+        self.assertEqual([c["split_type"] for c in detail["climbs"]], ["climb_active"])
+        self.assertEqual(detail["hrZoneHighBoundary"], [98, 117, 137])
+        self.assertNotRegex(json.dumps(data), "position|atitude|ongitude")
+
+    def test_old_file_without_details_is_filled(self):
+        old = self.old_file()
+        content = kryptering.decrypt(json.loads(old.read_text()), PHRASE)
+        del content["activityDetails"]
+        old.write_text(json.dumps(kryptering.encrypt(content, PHRASE)))
+        self.assertEqual(len(self.fetch(old)["activityDetails"]), 150)
+
+    def test_failed_details_do_not_stop_the_rest(self):
+        broken = {"download": [(200, FIT)] * 3 + [(500, LEAK.encode())] * 3}
+        code, text = self.run_script(broken=broken)
+        self.assertEqual(code, 0, text)
+        self.assertIn("::warning", text)
+        old = Path(shutil.move(self.new, self.folder / "gammel.json"))
+        data = kryptering.decrypt(json.loads(old.read_text()), PHRASE)
+        self.assertEqual(len(data["days"]), 184)
+        self.assertEqual(len(data["activityDetails"]), 3)
+        self.assertEqual(len(self.fetch(old)["activityDetails"]), 150)  # resten kommer neste gang
+
+    def test_unreadable_file(self):
+        for file in (b"tull", FIT[:-40]):
+            detail = self.fetch(file=file)["activityDetails"]["8"]
+            self.assertEqual(detail["file"], "uleselig")
+            self.assertIn("summary", detail)
+
+    def test_long_session_and_pause(self):
+        curve = fit_fil.read_fit(fit_zip(12_000, range(100, 200)))["curve"]
+        self.assertEqual(curve["step"], 20)
+        self.assertLessEqual(len(curve["heartRate"]), fit_fil.MAX_POINTS + 1)
+        self.assertEqual(curve["heartRate"][5:10], [None] * 5)
 
     def test_update_after_long_break(self):
         old = self.old_file()
