@@ -25,8 +25,13 @@ jobs:
       - name: Installer Garmins offisielle pakker
         run: python -m pip install --quiet -r requirements.txt
 
-      - name: Test tilkoblingen
+      - name: Prøvekjør henting uten å lagre
         env:
-          # Bare dette steget får nøkkelen.
           GARMIN_PERSONAL_API_KEY: ${{ secrets.GARMIN_PERSONAL_API_KEY }}
-        run: python scripts/garmin_test.py
+        run: |
+          DASHBOARD_PASSPHRASE="$(openssl rand -hex 32)"
+          echo "::add-mask::$DASHBOARD_PASSPHRASE"
+          export DASHBOARD_PASSPHRASE
+          python scripts/hent_data.py "$RUNNER_TEMP/en.json"
+          python scripts/hent_data.py "$RUNNER_TEMP/to.json" "$RUNNER_TEMP/en.json"
+          rm -f "$RUNNER_TEMP"/*.json
