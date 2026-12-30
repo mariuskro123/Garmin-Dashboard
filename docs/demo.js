@@ -40,7 +40,7 @@ export function demoData(tilfelle = "normal", now = new Date()) {
   if (tilfelle === "sliten") lastWeek(5.8, 52, 53, 55, 58);
   else if (tilfelle === "hoyhrv") lastWeek(7.5, 82, 76, 50, 86);
   else lastWeek(7.6, 84, 63, 51, 88);
-  addNights(days, day, tilfelle);
+  addNights(days, day);
   if (tilfelle === "mangler") {
     days[day(0)] = { sleep: null, hrv: null, restingHeartRate: null, summary: null,
       bodyBattery: null, stress: null, vo2Max: null };
@@ -72,8 +72,8 @@ export function demoData(tilfelle = "normal", now = new Date()) {
     heartRateZones: [{ sport: "DEFAULT", zone3Floor: 140 }] };
 }
 
-// Resten av søvn- og stressfeltene, eldre netter og noen hull. Har egne «tilfeldige» tall, som addDetails.
-function addNights(days, day, tilfelle) {
+// Søvnfaser, eldre netter og noen hull. Har egne «tilfeldige» tall, som addDetails.
+function addNights(days, day) {
   let seed = 41;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const around = (middle, spread) => middle + (random() + random() + random() - 1.5) * spread;
@@ -91,17 +91,11 @@ function addNights(days, day, tilfelle) {
     const deep = Math.round(total * around(0.18, 0.08) / 60) * 60;
     const rem = Math.round(total * around(0.22, 0.08) / 60) * 60;
     const awake = Math.round(around(22, 26)) * 60;
-    const weekend = [0, 6].includes(new Date(key).getUTCDay()) ? 55 : 0;
-    // Minutter etter kl. 12 dagen før. Lokal tid lagres som om den var UTC, slik Garmin gjør.
-    const asleep = Date.parse(key) - DAY / 2 + Math.round(around(675 + weekend, 75)) * 60_000;
     Object.assign(d.sleep, { deepSleepSeconds: deep, remSleepSeconds: rem, lightSleepSeconds: total - deep - rem,
-      awakeSleepSeconds: awake, napTimeSeconds: random() < 0.06 ? 1500 : 0, sleepNeed: { baseline: 470 },
-      sleepStartTimestampLocal: asleep, sleepEndTimestampLocal: asleep + (total + awake) * 1000 });
-    d.summary.bodyBattery.maxValue = Math.min(100, d.summary.bodyBattery.maxValue);
-    d.stress = { overallStressLevel: Math.round(around(tilfelle === "sliten" && back < 7 ? 41 : 30, 16)) };
+      awakeSleepSeconds: awake });
   }
   for (const back of [12, 38, 39, 70, 71, 72, 73, 74, 118, 150]) { // netter uten klokke
-    days[day(back)] = { ...days[day(back)], sleep: null, hrv: null, restingHeartRate: null, summary: null, stress: null };
+    days[day(back)] = { ...days[day(back)], sleep: null, hrv: null, restingHeartRate: null, summary: null };
   }
 }
 

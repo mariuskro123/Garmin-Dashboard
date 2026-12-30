@@ -15,7 +15,7 @@ adressen, men bare den som har frasen, ser dataene.
 | `docs/side.js` | Opplåsing, bytte av side og visningen av «I dag» |
 | `docs/trening.js` | Beregningene bak «Trening»: økter per uke, øktdetaljer og hva som mangler |
 | `docs/trening_side.js`, `docs/graf.js` | Visningen av «Trening» og kurvene |
-| `docs/helse.js`, `docs/helse_side.js` | Beregningene og visningen av «Søvn» og «Restitusjon» |
+| `docs/helse.js`, `docs/helse_side.js` | Beregningene og visningen av «Restitusjon» |
 | `docs/felles.js` | Deler og tekster som flere sider bruker, så de alltid sier det samme |
 | `docs/las_opp.js` | Dekryptering |
 | `docs/demo.js` | Oppdiktede data |
@@ -49,21 +49,15 @@ Nederst på siden kan du se hvor ofte reglene ville slått ut på dagene du har 
 - **Din vurdering:** anstrengelse (1 til 10) og følelse, hvis du svarte på klokka. Den vises, men
   brukes ikke i belastningen.
 
-### «Søvn»
-
-- **Siste natt:** varighet, score og faser fra Garmin. Varigheten vurderes likt som på «I dag».
-- **Snittlinjen:** de siste 7 nettene, minst 4 med data. Netter uten data er hull, aldri null.
-- **Leggetid:** når klokka mener du sovnet. Vanlig tid er midten av nettene i perioden du har valgt.
-  Grafen viser hvilke netter som er innenfor 30 minutter fra den.
-- **Søvngjeld (eget anslag):** Garmins grunnbehov (`sleepNeed.baseline`) ganget med antall netter,
-  minus søvnen i de samme nettene. Dupper teller som søvn. Gjelder de siste 14 nettene, og krever minst
-  10 med data. Lange netter trekker gjelden ned.
-
 ### «Restitusjon»
 
-- **HRV og hvilepuls:** samme funksjon som «I dag» bruker, også for de eldre dagene i grafen.
-- **Stress:** Garmins snitt for hele døgnet. Dagen dataene ble hentet, er ikke ferdig og vises ikke.
-- **Body Battery:** høyeste verdi per dag, som på «I dag». Vises bare for døgn med registrert søvn.
+HRV, hvilepuls og søvn på én side. Tallene og normalområdene regnes av de samme funksjonene som på
+«I dag», også for de eldre nettene i grafene.
+
+- **Øverst:** snittet av 7 netter for HRV og hvilepuls, og søvnen, søvnscoren og søvnfasene fra siste natt.
+- **Grafene:** 30 dager, 90 dager eller 6 måneder. Linjen er snittet av de siste 7 nettene, og krever
+  minst 4 med data. Netter uten data er hull, aldri null.
+- **«Ellers i perioden»:** den siste uka sammenlignes med de tidligere nettene i perioden du har valgt.
 
 ### Prøv lokalt
 

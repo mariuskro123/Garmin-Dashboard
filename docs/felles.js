@@ -82,20 +82,3 @@ export function sleepText(sleep) {
   if (sleep.level === 0 && sleep.side > 0) return "Lengre enn normalt";
   return ["Som normalt", "Kortere enn normalt", "Mye kortere enn normalt"][sleep.level] ?? "For få netter";
 }
-
-// En linjal der det grå feltet er normalområdet og prikken er dagens verdi.
-export function ruler(value, low, high) {
-  const width = high - low;
-  const [from, to] = [low - width, high + width];
-  const at = (x) => `${Math.min(98, Math.max(2, ((x - from) / (to - from)) * 100))}%`;
-  const node = el("div", "linjal", el("i"));
-  node.setAttribute("aria-hidden", "true");
-  node.firstChild.style.left = at(low);
-  node.firstChild.style.right = `${100 - parseFloat(at(high))}%`;
-  if (value !== null) {
-    const dot = el("b");
-    dot.style.left = at(value);
-    node.append(dot);
-  }
-  return node;
-}

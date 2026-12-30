@@ -1,9 +1,9 @@
 // Opplåsing, bytte av side og visningen av «I dag». «Trening» ligger i trening_side.js,
-// «Søvn» og «Restitusjon» i helse_side.js.
+// og «Restitusjon» i helse_side.js.
 import { analyse, BELASTNING, FORM, history, osloText, REGLER } from "./beregn.js";
-import { bar, date, el, hrvLevel, hrvText, klokke, number, onlyBig, plain, pulseLevel, pulseText, ruler, shortHours,
+import { bar, date, el, hrvLevel, hrvText, klokke, number, onlyBig, plain, pulseLevel, pulseText, shortHours,
   sleepText, status, tile, warnings } from "./felles.js";
-import { restitusjonSide, sovnSide } from "./helse_side.js";
+import { restitusjonSide } from "./helse_side.js";
 import { importPassphrase, lasOpp } from "./las_opp.js";
 import { treningSide } from "./trening_side.js";
 
@@ -55,6 +55,23 @@ function adviceCard({ advice }) {
     el("p", "svak", { god: "Datagrunnlag: godt. ", begrenset: "Datagrunnlag: begrenset. ",
       lav: "Datagrunnlag: for lite. ", ingen: "" }[advice.sure]
       + "Rådet er et eget anslag. Kjenner du deg syk eller har vondt, gjelder det foran tallene."));
+}
+
+// En linjal der det grå feltet er normalområdet og prikken er dagens verdi.
+function ruler(value, low, high) {
+  const width = high - low;
+  const [from, to] = [low - width, high + width];
+  const at = (x) => `${Math.min(98, Math.max(2, ((x - from) / (to - from)) * 100))}%`;
+  const node = el("div", "linjal", el("i"));
+  node.setAttribute("aria-hidden", "true");
+  node.firstChild.style.left = at(low);
+  node.firstChild.style.right = `${100 - parseFloat(at(high))}%`;
+  if (value !== null) {
+    const dot = el("b");
+    dot.style.left = at(value);
+    node.append(dot);
+  }
+  return node;
 }
 
 function measureRow(name, source, value, normal, format, state, unit = "") {
@@ -143,7 +160,6 @@ function renderToday(data) {
 const PAGES = {
   idag: { title: "I dag", draw: renderToday },
   trening: { title: "Trening", draw: (data, content, footer, id) => treningSide(data, id, content, footer) },
-  sovn: { title: "Søvn", draw: sovnSide },
   restitusjon: { title: "Restitusjon", draw: restitusjonSide },
 };
 let current = null; // dataene som vises nå

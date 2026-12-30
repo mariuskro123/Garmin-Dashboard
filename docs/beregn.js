@@ -1,4 +1,4 @@
-// Alle beregninger bak siden «I dag». «Restitusjon» og «Søvn» bruker de samme. Ingen visning her, så reglene kan testes for seg.
+// Alle beregninger bak siden «I dag». «Restitusjon» bruker de samme. Ingen visning her, så reglene kan testes for seg.
 // Grensene er egne anslag, ikke Garmin-tall. De er samlet i REGLER så de er lette å endre.
 
 export const REGLER = {
@@ -115,7 +115,7 @@ function readiness({ hrv, hvilepuls }) {
 
 const sleepSeconds = (d) => d?.sleep?.sleepTimeSeconds;
 
-function sleepCard(days, today) {
+export function sleepCard(days, today) {
   const history = [];
   for (let n = 1; n <= REGLER.normalDager; n++) {
     const value = sleepSeconds(days[addDays(today, -n)]);

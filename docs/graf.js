@@ -129,22 +129,22 @@ export function lineChart({ title, values, step, unit, digits = 0, height = 220 
 }
 
 // Ett punkt per døgn. Døgn uten måling er null og blir hull.
-//   points: verdien hvert døgn    line: snittet (kan utelates)    band: [{ low, high } eller null]
-//   guide: vannrett, stiplet hjelpelinje    steps: mulige avstander mellom tallene på aksen
-export function dayChart({ label, days, points, line, band, guide, steps, format, axis = format, height = 220 }) {
-  const all = [...points, ...(line ?? []), guide, ...(band ?? []).flatMap((b) => (b ? [b.low, b.high] : []))]
+//   points: verdien hvert døgn    line: snittet    band: [{ low, high } eller null]
+//   sentence: teksten over grafen    steps: mulige avstander mellom tallene på aksen
+export function dayChart({ label, sentence, days, points, line, band, steps, format, night = format, axis = format, height }) {
+  const all = [...points, ...line, ...(band ?? []).flatMap((b) => (b ? [b.low, b.high] : []))]
     .filter((v) => v !== null && v !== undefined);
   const [min, max] = [Math.min(...all), Math.max(...all)];
   const pad = Math.max((max - min) * 0.06, steps[0] / 4);
   const [low, high] = [min - pad, max + pad];
   const step = steps.find((s) => (high - low) / s <= 5) ?? steps.at(-1);
-  const measured = points.filter((v) => v !== null);
-  const idle = `Fra ${format(Math.min(...measured))} til ${format(Math.max(...measured))}`;
-  const read = el("figcaption", "avlesning svak", idle);
+  // Avlesningen legger seg over setningen, så grafen ikke flytter på seg
+  const read = el("p", "avlesning");
+  const caption = el("figcaption", "les", el("p", "setning", sentence), read);
   const holder = el("div", "graf");
   holder.tabIndex = 0;
   for (const [key, value] of Object.entries({ role: "slider", "aria-label": `${label}, dag for dag`, "aria-valuemin": 0,
-    "aria-valuemax": days.length - 1, "aria-valuenow": 0, "aria-valuetext": idle })) holder.setAttribute(key, value);
+    "aria-valuemax": days.length - 1, "aria-valuenow": 0, "aria-valuetext": sentence })) holder.setAttribute(key, value);
   let selected = null;
   let width = 0;
   let cursor;
@@ -185,14 +185,11 @@ export function dayChart({ label, days, points, line, band, guide, steps, format
     for (const { i, text } of dateLabels()) {
       root.append(svg("text", { x: x(i), y: height - 6, "text-anchor": "middle" }, text));
     }
-    if (guide !== undefined && guide !== null) {
-      root.append(svg("line", { x1: left, x2: width - right, y1: y(guide), y2: y(guide), class: "hjelp" }));
-    }
     const radius = Math.min(4, Math.max(1.5, (width - left) / days.length / 2.6));
     points.forEach((v, i) => {
-      if (v !== null) root.append(svg("circle", { cx: x(i), cy: y(v), r: radius, class: line ? "punkt" : "punkt hoved" }));
+      if (v !== null) root.append(svg("circle", { cx: x(i), cy: y(v), r: radius, class: "punkt" }));
     });
-    const path = runs(line ?? []).map((run) => (run[0] === run[1] ? `M${at(run[0], line[run[0]])}h0.1`
+    const path = runs(line).map((run) => (run[0] === run[1] ? `M${at(run[0], line[run[0]])}h0.1`
       : `M${range(run).map((i) => at(i, line[i])).join("L")}`)).join("");
     cursor = svg("g", { class: "peker" });
     root.append(svg("path", { d: path, class: "linje dag" }), cursor);
@@ -203,16 +200,14 @@ export function dayChart({ label, days, points, line, band, guide, steps, format
   function mark(index) {
     selected = index;
     cursor?.replaceChildren();
-    if (index === null) {
-      read.textContent = idle;
-      return;
-    }
+    caption.classList.toggle("aktiv", index !== null);
+    if (index === null) return;
     const v = points[index];
-    const mean = line?.[index] ?? null;
+    const mean = line[index];
     const normal = band?.[index];
     const text = `${date(days[index], { weekday: "short", day: "numeric", month: "short" })}: `
-      + (v === null ? "mangler" : format(v)) + (mean === null ? "" : `, snitt ${format(mean)}`)
-      + (line && normal ? `, normalt ${format(normal.low)}–${format(normal.high)}` : "");
+      + (v === null ? "mangler" : night(v)) + (mean === null ? "" : `, snitt ${format(mean)}`)
+      + (normal ? `, normalt ${format(normal.low)}–${format(normal.high)}` : "");
     read.textContent = text;
     holder.setAttribute("aria-valuenow", index);
     holder.setAttribute("aria-valuetext", text);
@@ -222,5 +217,5 @@ export function dayChart({ label, days, points, line, band, guide, steps, format
 
   listen(holder, days.length, mark, () => selected, (next) => { width = next; draw(); },
     (px) => (px - left) / (width - left - right));
-  return el("figure", "", read, holder);
+  return el("figure", "dag", caption, holder);
 }
