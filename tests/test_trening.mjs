@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { demoData } from "../docs/demo.js";
-import { groupOf, mondayOf, sessionDetail, sessions, weekNumber, weeklyVolume } from "../docs/trening.js";
+import { groupOf, mondayOf, sessionDetail, sessions, weekNumber, weeklyCounts } from "../docs/trening.js";
 
 const NOW = new Date("2026-12-30T10:00:00+01:00"); // en onsdag
 const session = (id, start, typeKey, extra = {}) => ({ activityId: id, startTimeLocal: `${start} 18:00:00`,
@@ -25,21 +25,26 @@ test("ukene følger kalenderen, også rundt nyttår", () => {
   assert.equal(weekNumber("2025-12-29"), 1);
 });
 
-test("ukesvolum summerer tid, og distanse bare for sykling og løping", () => {
-  const weeks = weeklyVolume(data([
-    session(1, "2026-12-28", "road_biking", { distance: 40000 }), session(2, "2026-12-29", "road_biking", { distance: 20000 }),
-    session(3, "2026-12-27", "strength_training", { distance: 900 }), session(4, "2026-01-01", "running")]));
-  const [before, now] = weeks.slice(-2);
-  assert.deepEqual(now.sports.sykling, { seconds: 7200, meters: 60000, count: 2 });
-  assert.deepEqual(before.sports.styrke, { seconds: 3600, meters: 0, count: 1 });
-  assert.equal(now.current, true);
-  assert.equal(weeks.length, 12);
-  assert.equal(weeks.reduce((sum, w) => sum + w.count, 0), 3);
+test("teller økter per uke og skjuler idretter uten økter i perioden", () => {
+  const { weeks, sports, average, whole } = weeklyCounts(data([
+    session(1, "2026-12-28", "road_biking"), session(2, "2026-12-29", "road_biking"),
+    session(3, "2026-12-27", "strength_training"), session(4, "2026-11-09", "strength_training"),
+    session(5, "2026-11-08", "running")])); // dagen før perioden starter
+  assert.equal(weeks.length, 8);
+  assert.equal(weeks[0].start, "2026-11-09");
+  assert.deepEqual(sports, [
+    { group: "styrke", perWeek: [1, 0, 0, 0, 0, 0, 1, 0], total: 2 },
+    { group: "sykling", perWeek: [0, 0, 0, 0, 0, 0, 0, 2], total: 2 }]);
+  assert.equal(weeks.at(-1).total, 2);
+  assert.equal(whole, 7);
+  assert.equal(average, 2 / 7); // uka som pågår, er ikke med
 });
 
-test("uker før de lagrede dataene er ukjente, ikke null", () => {
-  const weeks = weeklyVolume(data([], {}, "2026-12-16"));
-  assert.deepEqual(weeks.map((w) => w.known), [...Array(10).fill(false), true, true]);
+test("uker før de lagrede dataene er ukjente og teller ikke i snittet", () => {
+  const { weeks, sports, whole } = weeklyCounts(data([], {}, "2026-12-16"));
+  assert.deepEqual(weeks.map((w) => w.known), [...Array(6).fill(false), true, true]);
+  assert.equal(whole, 1);
+  assert.deepEqual(sports, []);
 });
 
 test("øktdetaljer: vurdering, soner og sett", () => {

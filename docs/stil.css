@@ -91,24 +91,21 @@ nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-wi
 nav a[aria-current] svg { color: var(--merke); }
 #tittel:focus { outline: none; }
 
-/* Trening: ukesvolum */
-.ukesum { margin: 6px 0 16px; font-size: 1.2rem; }
-.ukesum .svak { white-space: nowrap; }
-.volumer { display: grid; gap: 24px 40px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 14px; }
-.volumtopp { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.volum h3 { margin: 0; font-size: 1rem; }
-.volum .verdi { font-weight: 700; white-space: nowrap; }
-.volum .verdi .svak { font-weight: 400; }
-.uker { display: flex; height: 76px; margin-top: 6px; border-bottom: 1px solid var(--linje); }
-.uke { flex: 1; min-width: 0; min-height: 0; height: 100%; padding: 0 1px; display: flex; align-items: flex-end; background: none; border: 0; border-radius: 4px 4px 0 0; }
-.uke i { width: 100%; background: var(--merke); opacity: .5; border-radius: 4px 4px 0 0; }
-.uke i.tom { background: var(--band); border-radius: 0; }
-.uke:hover { background: var(--felt); }
-.uke[aria-pressed="true"] { background: var(--felt); }
-.uke[aria-pressed="true"] i { opacity: 1; }
-.ukeakse { display: flex; justify-content: space-between; font-size: .78rem; margin-top: 4px; }
-details { margin-top: 10px; }
-.kort.rad.full:is(details) { margin-top: 0; }
+/* Trening: økter per uke */
+.rad.antall { grid-column: span 4; align-self: start; position: sticky; top: 16px; }
+.rad.loggkort { grid-column: span 8; }
+.antall .tall small { white-space: normal; }
+.antall table { table-layout: fixed; border-collapse: separate; border-spacing: 3px; margin: 14px -3px; width: calc(100% + 6px); }
+.antall th, .antall td { padding: 0; height: 34px; border: 0; text-align: center; }
+.antall th:first-child { width: 4.6rem; text-align: left; }
+.antall tbody th { color: var(--tekst); font-size: .95rem; }
+.antall td { color: var(--svak); border-radius: 6px; background: var(--felt); font-weight: 600; }
+.antall td.sum { background: none; color: var(--tekst); }
+.antall td:is(.n1, .n2, .n3, .n4) { color: var(--tekst); }
+.antall td.n1 { background: rgb(255 122 26 / .22); }
+.antall td.n2 { background: rgb(255 122 26 / .36); }
+.antall td.n3 { background: rgb(255 122 26 / .48); }
+.antall td.n4 { background: rgb(255 122 26 / .6); }
 
 /* Trening: tabeller */
 .tabell { overflow-x: auto; margin-top: 10px; }
@@ -120,12 +117,15 @@ tr:last-child td { border-bottom: 0; }
 /* Trening: øktlogg */
 .valg { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .valg button[aria-pressed="true"] { border-color: var(--merke); background: var(--bakgrunn); font-weight: 600; }
-.loggrad { display: grid; grid-template-columns: 11rem minmax(0, 1fr) 7rem 6rem 7.5rem 9rem; gap: 4px 16px; align-items: center; padding: 12px 10px; margin: 0 -10px; border-top: 1px solid var(--linje); color: var(--tekst); text-decoration: none; font-variant-numeric: tabular-nums; }
+.loggrad { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr) 4.5rem 6rem 5rem 7.5rem; gap: 4px 16px; align-items: center; padding: 12px 10px; margin: 0 -10px; border-top: 1px solid var(--linje); color: var(--tekst); text-decoration: none; font-variant-numeric: tabular-nums; }
 .loggrad:hover { background: var(--felt); }
 .loggrad:focus-visible { outline-offset: -2px; }
 .loggrad .hva { font-weight: 600; }
 .loggrad small { color: var(--svak); font-weight: 400; font-size: .875rem; }
 .loggrad .hva small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logg h3 { margin: 20px 0 6px; font-size: 1rem; }
+.logg h3:first-child { margin-top: 4px; }
+.logg h3 .svak { font-weight: 400; }
 .logg + button { margin-top: 14px; width: 100%; }
 .tomt { padding: 12px 0; }
 
@@ -161,12 +161,13 @@ dl div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 
 dt { color: var(--svak); }
 dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
+@media (max-width: 1240px) {
+  .rad.antall, .rad.loggkort { grid-column: 1 / -1; position: static; }
+}
 @media (max-width: 1000px) {
   .fliser { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rad, .rad.bred { grid-column: 1 / -1; }
-  .volumer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fliser.nokkel { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .loggrad { grid-template-columns: 10rem minmax(0, 1fr) 6.5rem 5rem 6rem 8rem; }
 }
 @media (max-width: 640px) {
   #app { padding: 14px 14px 32px; }
@@ -201,21 +202,20 @@ dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
   #app { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   nav { position: fixed; z-index: 2; inset: auto 0 0; margin: 0; gap: 0; background: var(--kort); border-top: 1px solid var(--linje); padding: 6px 14px calc(6px + env(safe-area-inset-bottom)); }
   nav a { flex: 1; flex-direction: column; justify-content: center; gap: 2px; padding: 4px; font-size: .8rem; }
-  .volumer { grid-template-columns: 1fr; gap: 18px; }
-  .uker { height: 60px; }
-  .uke { padding: 0 2px; }
-  .ukesum .svak { display: block; font-size: .875rem; }
   .fliser.nokkel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nokkel > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .side { gap: 12px; }
   .nokkel .tall { font-size: 1.6rem; }
-  .loggrad { grid-template-columns: auto auto 1fr auto; gap: 2px 12px; }
-  .loggrad .hva { grid-row: 1; grid-column: 1 / 4; }
-  .loggrad .tid { grid-row: 1; grid-column: 4; text-align: right; font-weight: 600; }
-  .loggrad .naar { grid-row: 2; grid-column: 1 / -1; }
-  .loggrad .celle:not(.tid) { grid-row: 3; font-size: .875rem; }
-  .loggrad .puls { grid-column: 1; }
-  .loggrad .last { grid-column: 2; }
-  .loggrad .distanse { grid-column: 4; text-align: right; }
+  /* To linjer per økt. Puls og navnet på økten ser du når du åpner den. */
+  .valg { flex-wrap: nowrap; overflow-x: auto; margin: 12px -16px; padding: 2px 16px; scrollbar-width: none; }
+  .valg button { flex: none; }
+  .loggrad { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 10px; }
+  .loggrad .hva { grid-row: 1; grid-column: 1; }
+  .loggrad .hva small, .loggrad .puls { display: none; }
+  .loggrad .last { grid-row: 1; grid-column: 2 / 4; text-align: right; }
+  .loggrad .naar { grid-row: 2; grid-column: 1; }
+  .loggrad .distanse, .loggrad .tid { grid-row: 2; font-size: .875rem; color: var(--svak); text-align: right; }
+  .loggrad .distanse { grid-column: 2; }
+  .loggrad .tid { grid-column: 3; }
   .sone { grid-template-columns: 8.2rem minmax(30px, 1fr) 6.2rem; gap: 8px; font-size: .9rem; }
 }

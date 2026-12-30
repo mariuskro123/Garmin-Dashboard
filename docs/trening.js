@@ -1,7 +1,7 @@
 // Beregninger bak siden «Trening». Ingen visning her, så de kan testes for seg.
 import { osloText, sportOf } from "./beregn.js";
 
-// distanse: vis kilometer i ukesvolumet. For de andre er distansen tilfeldig eller finnes ikke.
+// distanse: idretter der distansen er viktig. For de andre er den tilfeldig eller finnes ikke.
 export const GRUPPER = {
   styrke: { navn: "Styrke" },
   padel: { navn: "Padel" },
@@ -10,7 +10,7 @@ export const GRUPPER = {
   løping: { navn: "Løping", distanse: true },
   annet: { navn: "Annet" },
 };
-export const UKER = 12;
+export const UKER = 8;
 
 const TYPER = {
   road_biking: "Landeveissykling", indoor_cycling: "Innesykling", virtual_ride: "Virtuell sykling",
@@ -59,7 +59,7 @@ export function sessions(data) {
 }
 const positive = (value) => (isNumber(value) && value > 0 ? value : null);
 
-// --- Ukesvolum. Ukene går fra mandag til søndag ---
+// --- Økter per uke. Ukene går fra mandag til søndag ---
 
 export function mondayOf(day) {
   const time = Date.parse(day);
@@ -71,28 +71,28 @@ export function weekNumber(monday) { // ISO: uka hører til året torsdagen ligg
   return 1 + Math.floor((thursday - Date.UTC(thursday.getUTCFullYear(), 0, 1)) / (7 * DAY));
 }
 
-// Uker som starter før de lagrede dataene, er ukjente og ikke null timer.
-export function weeklyVolume(data, count = UKER) {
+// Antall økter per idrett og uke, eldste uke først. Bare idretter med økter i disse ukene er med.
+// Uker som starter før de lagrede dataene, er ukjente og ikke null økter.
+export function weeklyCounts(data, count = UKER) {
   const current = mondayOf(osloText(new Date(data.fetchedAt)).slice(0, 10));
   const firstDay = Object.keys(data.days).sort()[0];
   const weeks = Array.from({ length: count }, (_, n) => {
     const start = new Date(Date.parse(current) - (count - 1 - n) * 7 * DAY).toISOString().slice(0, 10);
-    const sports = Object.fromEntries(Object.keys(GRUPPER)
-      .map((group) => [group, { seconds: 0, meters: 0, count: 0 }]));
-    return { start, number: weekNumber(start), known: start >= firstDay, current: start === current,
-      seconds: 0, count: 0, sports };
+    return { start, number: weekNumber(start), known: start >= firstDay, current: start === current, total: 0 };
   });
+  const counts = Object.fromEntries(Object.keys(GRUPPER).map((group) => [group, Array(count).fill(0)]));
   for (const session of sessions(data)) {
-    const week = weeks.find((w) => w.start === mondayOf(session.day));
-    if (!week) continue;
-    const sport = week.sports[session.group];
-    for (const part of [week, sport]) {
-      part.seconds += session.seconds ?? 0;
-      part.count += 1;
-    }
-    sport.meters += session.meters ?? 0;
+    const n = weeks.findIndex((w) => w.start === mondayOf(session.day));
+    if (n < 0) continue;
+    counts[session.group][n] += 1;
+    weeks[n].total += 1;
   }
-  return weeks;
+  const sports = Object.entries(counts).map(([group, perWeek]) => ({ group, perWeek,
+    total: perWeek.reduce((a, b) => a + b, 0) })).filter((s) => s.total > 0);
+  // Snittet regnes av hele uker, så uka som pågår, ikke trekker det ned.
+  const whole = weeks.filter((w) => w.known && !w.current);
+  const average = whole.length ? whole.reduce((sum, w) => sum + w.total, 0) / whole.length : null;
+  return { weeks, sports, average, whole: whole.length };
 }
 
 // --- Én økt ---

@@ -13,7 +13,7 @@ adressen, men bare den som har frasen, ser dataene.
 |---|---|
 | `docs/beregn.js` | Beregningene og reglene bak anbefalingen. Grensene står samlet i `REGLER` |
 | `docs/side.js` | Opplåsing, bytte av side og visningen av «I dag» |
-| `docs/trening.js` | Beregningene bak «Trening»: ukesvolum, øktdetaljer og hva som mangler |
+| `docs/trening.js` | Beregningene bak «Trening»: økter per uke, øktdetaljer og hva som mangler |
 | `docs/trening_side.js`, `docs/graf.js` | Visningen av «Trening» og kurvene |
 | `docs/las_opp.js` | Dekryptering |
 | `docs/demo.js` | Oppdiktede data |
@@ -40,7 +40,8 @@ Nederst på siden kan du se hvor ofte reglene ville slått ut på dagene du har 
 
 ### «Trening»
 
-- **Ukesvolum:** tid per idrett, mandag til søndag. Distanse vises bare for sykling og løping.
+- **Økter per uke:** antall økter per idrett de siste 8 ukene, mandag til søndag. Idretter uten økter i
+  perioden er skjult. Snittet regnes av de hele ukene før denne.
 - **Idretter:** all sykling samles under Sykling. Alt utenom de fem idrettene havner i Annet.
 - **Øktdetaljer:** Garmins egne tall. Siden sier fra når noe viktig mangler.
 - **Din vurdering:** anstrengelse (1 til 10) og følelse, hvis du svarte på klokka. Den vises, men

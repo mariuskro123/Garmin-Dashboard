@@ -77,7 +77,8 @@ function addDetails(activities, day) {
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const between = (low, high) => low + random() * (high - low);
   for (let week = 11; week >= 0; week--) {
-    if (week % 2) activities.push(extra("running", week * 7 + 5, "07:00", between(28, 45), 30));
+    // Løping bare for lenge siden, så demoen viser at idretten skjules i oversikten.
+    if (week > 8) activities.push(extra("running", week * 7 + 5, "07:00", between(28, 45), 30));
     activities.push(extra("walking", week * 7 + 6, "12:10", between(25, 50), 4));
   }
   function extra(typeKey, back, time, minutes, load) {

@@ -1,11 +1,12 @@
-// Visningen av «Trening»: ukesvolum, øktlogg og én åpnet økt.
+// Visningen av «Trening»: økter per uke, øktlogg og én åpnet økt.
+import { osloText } from "./beregn.js";
 import { bar, date, el, hours, klokke, number, shortHours } from "./felles.js";
 import { clockText, lineChart } from "./graf.js";
-import { GRUPPER, isNumber, pretty, sessionDetail, sessions, UKER, weeklyVolume } from "./trening.js";
+import { GRUPPER, isNumber, mondayOf, pretty, sessionDetail, sessions, UKER, weeklyCounts, weekNumber } from "./trening.js";
 
-const PER_SIDE = 15;
+const UKER_I_LOGGEN = 4; // så mange uker vises før «Vis eldre»
 let filter = "alle"; // valgene huskes når du åpner en økt og går tilbake
-let visible = PER_SIDE;
+let visible = UKER_I_LOGGEN;
 
 const km = (meters, digits = 1) => `${number(meters / 1000, digits)} km`;
 const pace = (speed) => clockText(1000 / speed);
@@ -33,75 +34,46 @@ export function treningSide(data, id, content, footer) {
   content.replaceChildren(
     ...(id ? [el("section", "kort varsel", el("strong", "", "Fant ikke økten"),
       "Den kan være slettet hos Garmin.")] : []),
-    volumeCard(data), logCard(data));
-  footer.replaceChildren(el("p", "", "Ukene går fra mandag til søndag. Tid er tiden klokka har vært i gang, "
-    + "også pauser mellom sett. Sykling omfatter all sykling, og «Annet» er alt som ikke er en av de fem idrettene."));
+    ...listView(data));
+  footer.replaceChildren(el("p", "", "Ukene går fra mandag til søndag. Sykling omfatter all sykling, og «Annet» er alt som ikke er en av de fem idrettene."));
   return "Trening";
 }
 
-// --- Ukesvolum ---
+const oktText = (n) => `${n} ${n === 1 ? "økt" : "økter"}`;
 
-function volumeCard(data) {
-  const weeks = weeklyVolume(data);
-  const top = Math.max(...weeks.flatMap((w) => Object.values(w.sports).map((s) => s.seconds)), 1);
-  let chosen = weeks.length - 1;
-  const title = el("p", "ukesum");
-  const updates = [];
-
-  const panels = Object.entries(GRUPPER).map(([key, { navn, distanse }]) => {
-    const value = el("p", "verdi");
-    const columns = weeks.map((week, n) => {
-      const { seconds, meters } = week.sports[key];
-      const node = button("", "uke", () => choose(n));
-      const fill = el("i");
-      fill.style.height = week.known && seconds ? `${Math.max(3, (seconds / top) * 100)}%` : "2px";
-      if (!week.known || !seconds) fill.className = "tom";
-      node.append(fill);
-      node.title = `Uke ${week.number}: ${amount(week, seconds, distanse ? meters : 0)}`;
-      node.setAttribute("aria-label", `${navn}, ${node.title}`);
-      return node;
-    });
-    updates.push(() => {
-      const week = weeks[chosen];
-      const { seconds, meters } = week.sports[key];
-      value.replaceChildren(week.known ? (seconds ? hours(seconds) : "Ingen") : "Ukjent",
-        ...(distanse && meters ? [el("span", "svak", ` ${km(meters, 0)}`)] : []));
-      columns.forEach((c, n) => c.setAttribute("aria-pressed", String(n === chosen)));
-    });
-    return el("div", "volum", el("div", "volumtopp", el("h3", "", navn), value),
-      el("div", "uker", ...columns),
-      el("div", "ukeakse svak", el("span", "", `Uke ${weeks[0].number}`), el("span", "", `Uke ${weeks.at(-1).number}`)));
-  });
-
-  function choose(n) {
-    chosen = n;
-    const week = weeks[n];
-    const end = new Date(Date.parse(week.start) + 6 * 86_400_000).toISOString().slice(0, 10);
-    const span = `${date(week.start, { day: "numeric", month: "short" })} – ${date(end, { day: "numeric", month: "short" })}`;
-    title.replaceChildren(el("strong", "", week.current ? "Denne uka hittil" : `Uke ${week.number}`),
-      ` ${week.known ? `${hours(week.seconds)} på ${week.count} ${week.count === 1 ? "økt" : "økter"}` : "Data mangler"}`,
-      el("span", "svak", ` ${span}`));
-    updates.forEach((update) => update());
-  }
-  choose(chosen);
-
-  return el("section", "kort rad full", el("h2", "", `Ukesvolum, siste ${UKER} uker`), title,
-    el("div", "volumer", ...panels),
-    el("p", "svak", "Trykk på en stolpe for å se den uka. Alle idrettene har samme skala."), volumeTable(weeks));
+function listView(data) {
+  const counts = weeklyCounts(data);
+  return [countCard(counts), logCard(data, counts)];
 }
 
-const amount = (week, seconds, meters) => (!week.known ? "data mangler"
-  : `${hours(seconds)}${meters ? `, ${km(meters, 0)}` : ""}`);
+// --- Økter per uke ---
 
-function volumeTable(weeks) {
-  const rows = [...weeks].reverse().map((week) => [`${week.number}${week.current ? " (hittil)" : ""}`,
-    ...Object.entries(GRUPPER).map(([key, { distanse }]) => {
-      const { seconds, meters } = week.sports[key];
-      if (!week.known) return "Mangler";
-      return seconds ? `${shortHours(seconds)}${distanse && meters ? ` / ${km(meters, 0)}` : ""}` : "–";
-    }), week.known ? shortHours(week.seconds) : "Mangler"]);
-  return el("details", "", el("summary", "", "Vis som tabell"),
-    table(["Uke", ...Object.values(GRUPPER).map((g) => g.navn), "Sum"], rows, "Ukesvolum i timer og minutter"));
+function countCard({ weeks, sports, average, whole }) {
+  const card = el("section", "kort rad antall", el("h2", "", "Økter per uke"));
+  if (!sports.length) {
+    card.append(el("p", "", `Ingen økter de siste ${UKER} ukene.`));
+    return card;
+  }
+  const cell = (n, week, className = "") => {
+    const node = el("td", className, week.known ? String(n || "–") : "?");
+    if (week.known && n && !className) node.classList.add(`n${Math.min(n, 4)}`);
+    return node;
+  };
+  const row = (name, numbers, sum, className) => el("tr", "",
+    Object.assign(el("th", "", name), { scope: "row" }), ...numbers.map((n, i) => cell(n, weeks[i], className)),
+    el("td", "sum", String(sum)));
+  const head = (text) => Object.assign(el("th", "", text), { scope: "col" });
+  const now = weeks.at(-1);
+  card.append(
+    el("p", "tall", String(now.total), el("small", "", ` ${now.total === 1 ? "økt" : "økter"} denne uka hittil`)),
+    average === null ? el("p", "svak", "For kort historikk til å regne et snitt.")
+      : el("p", "svak", `Snitt de ${whole} ukene før: ${number(average, 1)} per uke`),
+    el("table", "", el("thead", "", el("tr", "", head("Uke"), ...weeks.map((w) => head(String(w.number))), head("Sum"))),
+      el("tbody", "", ...sports.map((s) => row(GRUPPER[s.group].navn, s.perWeek, s.total))),
+      el("tfoot", "", row("Alle", weeks.map((w) => w.total), weeks.reduce((sum, w) => sum + w.total, 0), "sum"))),
+    el("p", "svak", `Viser de siste ${UKER} ukene. Idretter uten økter i perioden er skjult.`
+      + (weeks.some((w) => !w.known) ? " Spørsmålstegn betyr at data mangler." : "")));
+  return card;
 }
 
 function table(heads, rows, label) {
@@ -116,27 +88,42 @@ function table(heads, rows, label) {
 
 // --- Øktlogg ---
 
-function logCard(data) {
+function logCard(data, { sports }) {
   const all = sessions(data);
+  // Samme utvalg som i oversikten. Eldre økter i andre idretter finnes fortsatt under «Alle».
+  const choices = [["alle", "Alle"], ...sports.map((s) => [s.group, GRUPPER[s.group].navn])];
+  if (!choices.some(([key]) => key === filter)) filter = "alle";
   const chips = el("div", "valg");
   chips.setAttribute("role", "group");
   chips.setAttribute("aria-label", "Velg idrett");
   const list = el("div", "logg");
-  const more = button("Vis flere", "", () => { visible += PER_SIDE; draw(); });
+  const more = button("Vis eldre", "", () => { visible += UKER_I_LOGGEN; draw(); });
+  const current = mondayOf(osloText(new Date(data.fetchedAt)).slice(0, 10));
 
   function draw() {
-    chips.replaceChildren(...[["alle", { navn: "Alle" }], ...Object.entries(GRUPPER)].map(([key, { navn }]) => {
-      const node = button(navn, "", () => { filter = key; visible = PER_SIDE; draw(); chips.querySelector("[aria-pressed=true]").focus(); });
+    chips.replaceChildren(...choices.map(([key, name]) => {
+      const node = button(name, "", () => {
+        filter = key;
+        visible = UKER_I_LOGGEN;
+        draw();
+        chips.querySelector("[aria-pressed=true]").focus();
+      });
       node.setAttribute("aria-pressed", String(filter === key));
       return node;
     }));
-    const chosen = all.filter((s) => filter === "alle" || s.group === filter);
-    list.replaceChildren(...(chosen.length ? chosen.slice(0, visible).map(logRow)
-      : [el("p", "tomt", "Ingen økter i denne gruppen.")]));
-    more.hidden = chosen.length <= visible;
+    const weeks = new Map();
+    for (const s of all.filter((x) => filter === "alle" || x.group === filter)) {
+      const monday = mondayOf(s.day);
+      weeks.set(monday, [...(weeks.get(monday) ?? []), s]);
+    }
+    list.replaceChildren(...[...weeks].slice(0, visible).flatMap(([monday, rows]) => [
+      el("h3", "", monday === current ? "Denne uka" : `Uke ${weekNumber(monday)}`,
+        el("span", "svak", ` ${oktText(rows.length)}`)), ...rows.map(logRow)]));
+    if (!weeks.size) list.append(el("p", "tomt", "Ingen økter registrert."));
+    more.hidden = weeks.size <= visible;
   }
   draw();
-  return el("section", "kort rad full", el("h2", "", "Øktlogg"), chips, list, more);
+  return el("section", "kort rad loggkort", el("h2", "", "Øktlogg"), chips, list, more);
 }
 
 function logRow(s) {
@@ -145,8 +132,8 @@ function logRow(s) {
   const row = el("a", "loggrad",
     el("span", "naar svak", `${dayText(s.day)} kl. ${klokke(s.start)}`),
     el("span", "hva", s.type, s.name ? el("small", "", s.name) : null),
-    cell(s.seconds === null ? "–" : hours(s.seconds), "", "tid"),
     cell(s.meters === null ? "" : km(s.meters), "", "distanse"),
+    cell(s.seconds === null ? "–" : hours(s.seconds), "", "tid"),
     cell(s.pulse === null ? "–" : number(s.pulse), "Puls", "puls"),
     cell(s.load === null ? "–" : number(s.load), "Belastning", "last"));
   row.href = `#trening/${s.id}`;
