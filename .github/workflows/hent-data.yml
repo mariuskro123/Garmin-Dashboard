@@ -1,0 +1,61 @@
+name: Hent Garmin-data
+
+on:
+  schedule:
+    # Hver morgen kl. 08.17 norsk tid. GitHub kan starte noen minutter for sent.
+    - cron: "17 8 * * *"
+      timezone: "Europe/Oslo"
+  workflow_dispatch:
+    inputs:
+      start_paa_nytt:
+        description: "Start på nytt: slett lagrede data og hent seks måneder (bruk etter bytte av passordfrase)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # trengs for å lagre den krypterte filen i grenen «data»
+
+concurrency:
+  group: hent-data
+
+jobs:
+  hent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Hent koden
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Sett opp Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Installer pakker
+        run: python -m pip install --quiet -r requirements.txt
+
+      - name: Finn lagrede data
+        id: gammel
+        env:
+          START_PAA_NYTT: ${{ inputs.start_paa_nytt }}
+        run: bash scripts/finn_lagrede_data.sh "$RUNNER_TEMP/gammel.json"
+
+      - name: Hent og krypter
+        env:
+          # Bare dette steget får nøkkelen og passordfrasen.
+          GARMIN_PERSONAL_API_KEY: ${{ secrets.GARMIN_PERSONAL_API_KEY }}
+          DASHBOARD_PASSPHRASE: ${{ secrets.DASHBOARD_PASSPHRASE }}
+          GAMMEL_FIL: ${{ steps.gammel.outputs.fil }}
+        run: python scripts/hent_data.py "$RUNNER_TEMP/ny.json" ${GAMMEL_FIL:+"$GAMMEL_FIL"}
+
+      # Kjøres bare hvis alt over gikk bra.
+      - name: Lagre den krypterte filen
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GAMMEL_COMMIT: ${{ steps.gammel.outputs.commit }}
+        run: >-
+          bash scripts/lagre_data.sh "$RUNNER_TEMP/ny.json"
+          "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
