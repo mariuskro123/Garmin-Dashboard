@@ -97,6 +97,15 @@ test("har du trent i dag, er dagens økt gjort", () => {
   assert.equal(run(data).advice.title, "Dagens økt er gjort");
 });
 
+test("en gåtur teller ikke som dagens økt, og foreslås ikke som trening", () => {
+  const data = demo("normal");
+  data.activities.push(session(TODAY, "walking", 5, 30, "07:00:00"));
+  const { advice, unknown } = run(data);
+  assert.equal(advice.kind, "hard");
+  assert.match(advice.text, /Sykkelintervaller/);
+  assert.deepEqual(unknown, []);
+});
+
 test("økter uten belastningstall gjør rådet usikkert", () => {
   const data = demo("normal");
   data.activities.push(session("2026-12-27", "padel", null));
@@ -125,8 +134,9 @@ test("normalnivå tåler enkeltdager med ekstreme tall", () => {
 
 test("idretter gjenkjennes", () => {
   const expected = { strength_training: "styrke", indoor_climbing: "klatring", bouldering: "klatring",
-    stair_climbing: null, padel: "padel", road_biking: "sykling", indoor_cycling: "sykling",
-    virtual_ride: "sykling", motorcycling: null, running: null };
+    stair_climbing: null, padel: "padel", paddelball: "padel", road_biking: "sykling", indoor_cycling: "sykling",
+    virtual_ride: "sykling", motorcycling: null, running: "løping",
+    walking: "gåtur", yoga: null };
   for (const [key, sport] of Object.entries(expected)) assert.equal(sportOf(key), sport, key);
   assert.equal(sportOf(undefined), null);
 });

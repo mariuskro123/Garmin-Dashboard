@@ -19,7 +19,8 @@ export const REGLER = {
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
-const IDRETT = { styrke: "Styrke", klatring: "Klatring", padel: "Padel", sykling: "Sykling" };
+const IDRETT = { styrke: "Styrke", klatring: "Klatring", padel: "Padel", sykling: "Sykling",
+  gåtur: "Gåtur", løping: "Løping" };
 const MUSKEL = new Set(["styrke", "klatring"]); // idretter der puls trolig viser for lite
 
 // --- Datoer. Alt regnes i norsk klokketid ---
@@ -123,8 +124,10 @@ export function sportOf(typeKey) {
   const key = String(typeKey ?? "");
   if (key.includes("strength")) return "styrke";
   if (/climbing|bouldering/.test(key) && !/stair|floor/.test(key)) return "klatring";
-  if (key.includes("padel")) return "padel";
+  if (/padel|paddelball/.test(key)) return "padel"; // Garmin kaller padel «paddelball»
   if (/cycling|biking|ride/.test(key) && !key.includes("motor")) return "sykling";
+  if (/walking|hiking/.test(key)) return "gåtur";
+  if (key.includes("running")) return "løping";
   return null;
 }
 
@@ -205,7 +208,7 @@ const FORSLAG = {
 function pickSport(sessions, muscleRecent) {
   const latest = new Map();
   for (const s of sessions) {
-    if (s.sport && s.hoursAgo < 42 * 24 && !latest.has(s.sport)) latest.set(s.sport, s);
+    if (FORSLAG.hard[s.sport] && s.hoursAgo < 42 * 24 && !latest.has(s.sport)) latest.set(s.sport, s);
   }
   const options = [...latest.values()].filter((s) => !(muscleRecent && s.muscle));
   return options.at(-1) ?? null; // øktene er sortert med nyeste først
@@ -236,7 +239,7 @@ function recommend({ today, state, form, sleep, load, sessions, zones, measures 
   const hard = lastHard(sessions);
   const hardRecent = hard && hard.hoursAgo < REGLER.timerMellomHarde ? hard : null;
   const muscleRecent = sessions.find((s) => s.muscle && s.hoursAgo < REGLER.timerMellomHarde);
-  const trainedToday = sessions.find((s) => s.day === today);
+  const trainedToday = sessions.find((s) => s.day === today && s.sport !== "gåtur");
 
   let strain = 0;
   if (form.score !== null) {

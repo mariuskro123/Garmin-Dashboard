@@ -50,7 +50,7 @@ export function demoData(tilfelle = "normal", now = new Date()) {
     add(week * 7 + 6, "17:30", "strength_training", 65, load(38));
     add(week * 7 + 5, "18:00", "road_biking", 95, load(125));
     add(week * 7 + 4, "19:00", "indoor_climbing", 110, load(42));
-    add(week * 7 + 3, "20:00", "padel", 90, load(105));
+    add(week * 7 + 3, "20:00", "paddelball", 90, load(105));
     if (extra > 1) add(week * 7 + 1, "18:15", "road_biking", 120, load(140));
     else add(week * 7 + 2, "17:30", "strength_training", 60, load(35));
   }
