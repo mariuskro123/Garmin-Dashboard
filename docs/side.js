@@ -1,5 +1,5 @@
 // Opplåsing og visning. All tekst settes med textContent, aldri som HTML.
-import { analyse, formText, osloText, REGLER } from "./beregn.js";
+import { analyse, BELASTNING, FORM, history, osloText, REGLER } from "./beregn.js";
 import { importPassphrase, lasOpp } from "./las_opp.js";
 
 const DATA_URL = "https://raw.githubusercontent.com/mariuskro123/Garmin-Dashboard/data/garmin.json";
@@ -63,38 +63,47 @@ function tile(title, value, unit, state, ...notes) {
     ...notes.map(([text, big]) => el("p", `svak${big ? " bare-stor" : ""}`, text)));
 }
 
-function tiles({ form, sleep, load, state }) {
-  const missing = state.nightOk ? "For få målinger" : "Siste natt mangler";
-  const formTile = form.score === null
-    ? tile("Dagsform", "–", "", status(null, missing))
-    : tile("Dagsform", number(form.score), "/ 100",
-      status(form.level, formText(form).replace(/^./, (c) => c.toUpperCase())),
-      ["Eget anslag. 50 er normalt."],
-      ["Bygger på HRV, hvilepuls og Body Battery.", true]);
+const plain = (text) => [text];
+const onlyBig = (text) => [text, true]; // vises bare på store skjermer
+
+function hrvText({ hrv }) {
+  if (hrv.value === null) return "For få netter";
+  if (hrv.side === null) return "Normalnivå mangler";
+  if (hrv.veryHigh) return "Uvanlig høy";
+  return hrv.side < 0 ? "Lavere enn normalt" : hrv.side > 0 ? "Litt over normalt" : "Som normalt";
+}
+const hrvLevel = ({ hrv }) => (hrv.side === null ? null : hrv.side < 0 || hrv.veryHigh ? 1 : 0);
+
+function tiles({ body, form, sleep, train, load, state }) {
+  const known = state.nightOk && form.state;
+  const formTile = known
+    ? tile("Dagsform", FORM[form.state].title, "", status(form.level, FORM[form.state].text),
+      plain("Eget anslag."), onlyBig("Bygger på HRV først, så hvilepuls."))
+    : tile("Dagsform", "–", "", status(null, state.nightOk ? "For få netter" : "Siste natt mangler"));
+
+  const { hrv } = body;
+  const night = hrv.night === null ? "Siste natt mangler." : `I natt: ${number(hrv.night)}.`;
+  const hrvTile = tile("HRV, snitt 7 netter", hrv.value === null ? "–" : number(hrv.value),
+    hrv.value === null ? "" : "ms", status(hrvLevel(body), hrvText(body)),
+    plain((hrv.normal ? `Normalt ${number(hrv.normal.low)}–${number(hrv.normal.high)}. ` : "") + night),
+    onlyBig("Målt av Garmin. Både for lav og uvanlig høy kan være et varsel."));
 
   const usualSleep = sleep.normal ? `Normalt ${shortHours(sleep.normal.middle)}.` : "Normalnivå mangler.";
+  const sleepText = sleep.level === 0 && sleep.side > 0 ? "Lengre enn normalt"
+    : ["Som normalt", "Kortere enn normalt", "Mye kortere enn normalt"][sleep.level] ?? "For få netter";
   const sleepTile = sleep.value === null
-    ? tile("Søvn", "–", "", status(null, "Siste natt mangler"), [usualSleep])
-    : tile("Søvn", shortHours(sleep.value), "timer",
-      status(sleep.level, ["Som normalt", "Kortere enn normalt", "Mye kortere enn normalt"][sleep.level]
-        ?? "For få målinger"), [usualSleep],
-      [(sleep.score === null ? "" : `Søvnscore fra Garmin: ${sleep.score}. `)
-        + (sleep.weekAverage === null ? "" : `Snitt siste uke: ${shortHours(sleep.weekAverage)}.`), true]);
-  if (sleep.value !== null && sleep.level === 0 && sleep.side > 0) {
-    sleepTile.querySelector(".status").textContent = "Lengre enn normalt";
-  }
+    ? tile("Søvn", "–", "", status(null, "Siste natt mangler"), plain(usualSleep))
+    : tile("Søvn", shortHours(sleep.value), "timer", status(sleep.level, sleepText), plain(usualSleep),
+      onlyBig((sleep.score === null ? "" : `Søvnscore fra Garmin: ${sleep.score}. `)
+        + (sleep.weekAverage === null ? "" : `Snitt siste uke: ${shortHours(sleep.weekAverage)}.`)));
 
-  const loadText = load.level === null ? "For få økter"
-    : load.ratio >= REGLER.belastningMyeHoyere ? "Mye høyere enn normalt"
-      : load.ratio >= REGLER.belastningHoy ? "Høyere enn normalt"
-        : load.moreMuscle ? "Mer styrke og klatring"
-          : load.ratio < REGLER.belastningLav ? "Lavere enn normalt" : "Som normalt";
-  const loadTile = tile("Belastning", load.count ? number(load.value) : "0", "/ 7 dager",
-    status(load.level, loadText),
-    [load.level === null ? "Normalnivå mangler." : `Vanlig uke: ${number(load.usual)}.`],
-    [load.muscleCount ? "Trolig for lavt, fordi puls fanger dårlig opp styrke og klatring."
-      : "Summen av Garmins belastningstall per økt.", true]);
-  return el("div", "fliser", formTile, sleepTile, loadTile);
+  const amount = { "-1": "lite", 0: "vanlig", 1: "mye" }[train.side] ?? "ukjent";
+  const loadTile = load
+    ? tile("Belastning", BELASTNING[load].title, "",
+      status(BELASTNING[load].level, BELASTNING[load].text), plain(`Trening siste 7 dager: ${amount}.`),
+      onlyBig("Eget anslag. Høy bare når både treningen og kroppen tilsier det."))
+    : tile("Belastning", "–", "", status(null, "For lite data"), plain(`Trening siste 7 dager: ${amount}.`));
+  return el("div", "fliser", formTile, hrvTile, sleepTile, loadTile);
 }
 
 function adviceCard({ advice }) {
@@ -125,56 +134,66 @@ function ruler(value, low, high) {
   return node;
 }
 
-function measureRow(name, source, m, format) {
-  const { value, normal, side, better, deviation } = m;
-  const level = deviation === null ? null : deviation < -2 ? 2 : deviation < -1 ? 1 : 0;
-  const text = value === null ? "Mangler" : !normal ? "For få målinger"
-    : side === 0 ? "Innenfor normalt" : side > 0 ? "Høyere enn normalt" : "Lavere enn normalt";
+function measureRow(name, source, value, normal, format, state, unit = "") {
   return el("div", "maal",
     el("div", "", name, el("div", "svak", source)),
-    el("div", "verdi", value === null ? "–" : format(value)),
-    normal ? ruler(value, normal.low, normal.high) : el("div"),
-    el("div", "", status(level, text),
-      normal ? el("div", "svak", `Normalt ${range(normal, format)}`) : null));
-}
-function range(normal, format) {
-  const [low, high] = [format(normal.low), format(normal.high)];
-  const unit = / (ms|slag)$/.exec(high)?.[0] ?? "";
-  return `${low.slice(0, low.length - unit.length)}–${high}`;
+    el("div", "verdi", value === null ? "–" : `${format(value)}${unit}`),
+    normal && normal.high > normal.low ? ruler(value, normal.low, normal.high) : el("div"),
+    el("div", "", state, normal
+      ? el("div", "svak", `Normalt ${format(normal.low)}–${format(normal.high)}${unit}`) : null));
 }
 
-function numbersCard({ measures, load }) {
-  const rows = [
-    measureRow("HRV i natt", "Målt av Garmin", measures.hrv, (v) => `${number(v)} ms`),
-    measureRow("Hvilepuls", "Målt av Garmin", measures.hvilepuls, (v) => `${number(v)} slag`),
-    measureRow("Body Battery", "Høyest i dag, Garmin", measures.bodyBattery, (v) => number(v)),
-    measureRow("Søvn", "Målt av Garmin", measures.sovn, shortHours),
-  ];
-  if (load.ratio !== null) {
-    const level = load.ratio >= REGLER.belastningMyeHoyere ? 2 : load.ratio >= REGLER.belastningHoy ? 1 : 0;
-    rows.push(el("div", "maal",
-      el("div", "", "Belastning", el("div", "svak", "Mot vanlig uke, anslag")),
-      el("div", "verdi", `${number(load.ratio * 100)} %`),
-      ruler(load.ratio, REGLER.belastningLav, REGLER.belastningHoy),
-      el("div", "", status(level, level ? "Høyere enn normalt"
-        : load.ratio < REGLER.belastningLav ? "Lavere enn normalt" : "Innenfor normalt"),
-      el("div", "svak", "Normalt 80–130 %"))));
-  }
-  if (load.longEnough && (load.muscleMinutes || load.muscleUsual)) {
-    rows.push(el("div", "maal",
-      el("div", "", "Styrke og klatring", el("div", "svak", "Tid siste 7 dager")),
-      el("div", "verdi", hours(load.muscleMinutes * 60)), el("div"),
-      el("div", "", status(load.moreMuscle ? 1 : 0, load.moreMuscle ? "Klart mer enn vanlig" : "Ikke mer enn vanlig"),
-        el("div", "svak", `Vanlig uke ${hours(load.muscleUsual * 60)}`))));
-  }
-  return el("section", "kort rad bred", el("h2", "", "Tallene bak"), ...rows,
-    el("p", "svak", `Grått felt er normalområdet ditt, regnet ut fra de siste ${REGLER.normalDager} dagene. `
-      + "Prikken er verdien nå."));
+function numbersCard({ body, sleep, train, battery }) {
+  const { hrv, hvilepuls } = body;
+  const nights = (signal) => `Snitt av ${signal.nights} netter, Garmin`;
+  const pulseText = hvilepuls.value === null || hvilepuls.side === null ? "For få netter"
+    : ["Lavere enn normalt", "Innenfor normalt", "Høyere enn normalt"][hvilepuls.side + 1];
+  const week = ({ side }) => status(side === null ? null : side > 0 ? 1 : 0,
+    side === null ? "For få uker" : ["Mindre enn vanlig", "Som vanlig", "Mer enn vanlig"][side + 1]);
+  const minutes = (value) => shortHours(value * 60);
+  return el("section", "kort rad bred", el("h2", "", "Tallene bak"),
+    measureRow("HRV", nights(hrv), hrv.value, hrv.normal, number, status(hrvLevel(body), hrvText(body)), " ms"),
+    measureRow("Hvilepuls", nights(hvilepuls), hvilepuls.value, hvilepuls.normal, (v) => number(v, 1),
+      status(hvilepuls.side === null ? null : hvilepuls.side > 0 ? 1 : 0, pulseText), " slag"),
+    measureRow("Søvn", "Siste natt, Garmin", sleep.value, sleep.normal, shortHours,
+      status(sleep.level, sleep.value === null ? "Mangler" : sleep.side < 0 ? "Kortere enn normalt"
+        : sleep.side > 0 ? "Lengre enn normalt" : "Innenfor normalt")),
+    measureRow("Sykling, padel, annet", "Garmin-belastning, 7 dager", train.pulse.value, train.pulse.normal,
+      number, week(train.pulse)),
+    measureRow("Styrke og klatring", "Timer, 7 dager", train.muscle.value, train.muscle.normal, minutes,
+      week(train.muscle)),
+    measureRow("Body Battery", "Høyest i dag, Garmin", battery, null, number,
+      status(null, battery === null ? "Mangler" : "Bare til informasjon")),
+    el("p", "svak", `Grått felt er normalområdet ditt. HRV og hvilepuls sammenlignes med de ${REGLER.normalDager} `
+      + `dagene før, og trening med ukene dine de siste ${train.weeks} ukene. Prikken er verdien nå.`));
 }
 
-function weekCard({ load }) {
-  const top = Math.max(...load.week.map((s) => s.load ?? 0), 1);
-  const rows = load.week.map((s) => {
+// Lar deg vurdere om reglene slår ut passe ofte. Regnes ut i nettleseren.
+function historyCard(data) {
+  const node = el("details", "kort rad full", el("summary", "", "Slik ville reglene slått ut tidligere"));
+  node.addEventListener("toggle", () => {
+    if (node.children.length > 1) return;
+    const { dager, belastning, form, raad } = history(data);
+    if (!dager) {
+      node.append(el("p", "", "Det er ikke nok historikk ennå."));
+      return;
+    }
+    const list = (title, names, counts) => el("div", "", el("h3", "", title), el("ul", "",
+      ...Object.entries(names).map(([key, name]) => el("li", "",
+        `${name}: ${counts[key] ?? 0} dager (${number(((counts[key] ?? 0) / dager) * 100)} %)`))));
+    const names = (texts, field) => Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, v[field]]));
+    node.append(el("p", "svak", `Regnet for ${dager} dager med nok data, slik det ville sett ut om morgenen.`),
+      el("div", "historikk", list("Belastning", names(BELASTNING, "title"), belastning),
+        list("Dagsform", names(FORM, "text"), form),
+        list("Råd", { hard: "Hard økt", vanlig: "Vanlig økt", rolig: "Rolig", hvile: "Hvile",
+          usikker: "For lite data" }, raad)));
+  });
+  return node;
+}
+
+function weekCard({ train }) {
+  const top = Math.max(...train.week.map((s) => s.load ?? 0), 1);
+  const rows = train.week.map((s) => {
     const bar = el("div", "stolpe");
     if (s.load !== null) bar.append(el("i"));
     if (s.load !== null) bar.firstChild.style.width = `${(s.load / top) * 100}%`;
@@ -199,9 +218,9 @@ function render(data, isDemo) {
   $("demo").hidden = !isDemo;
   $("laas").textContent = isDemo ? "Avslutt demo" : "Lås";
   $("innhold").replaceChildren(...warnings(result), tiles(result), adviceCard(result),
-    numbersCard(result), weekCard(result));
+    numbersCard(result), weekCard(result), historyCard(data));
   $("bunn").replaceChildren(
-    el("p", "", "Dagsform, normalområder og anbefaling er egne anslag, ikke Garmin-tall og ikke medisinske råd. "
+    el("p", "", "Dagsform, belastning, normalområder og anbefaling er egne anslag, ikke Garmin-tall og ikke medisinske råd. "
       + "Belastning per økt er Garmins tall og bygger på puls."),
     ...(unknown.length ? [el("p", "", `Ukjent idrett: ${unknown.join(", ")}. Øktene teller med i `
       + "belastningen, men ikke som styrke eller klatring.")] : []));

@@ -1,5 +1,5 @@
 // Oppdiktede data med samme form som den ekte filen. Ingen tall her er målt.
-// tilfelle: «normal», «sliten» eller «mangler» (siste natt mangler).
+// tilfelle: «normal», «sliten», «hoyhrv» (uvanlig høy HRV) eller «mangler» (siste natt mangler).
 import { osloText } from "./beregn.js";
 
 const DAY = 86_400_000;
@@ -27,14 +27,19 @@ export function demoData(tilfelle = "normal", now = new Date()) {
       bodyBattery: null, stress: null, vo2Max: null,
     };
   }
-  const last = (hours, score, hrv, pulse, battery) => {
-    days[day(0)] = { ...days[day(0)],
-      sleep: { sleepTimeSeconds: hours * 3600, sleepScores: { overall: { value: score } } },
-      hrv: { lastNightAvg: hrv }, restingHeartRate: pulse,
-      summary: { bodyBattery: { maxValue: battery } } };
+  // Siste uke: hrv og hvilepuls flyttes litt, så sjunetterssnittet blir som ønsket.
+  const lastWeek = (hours, score, hrv, pulse, battery) => {
+    for (let back = 6; back >= 0; back--) {
+      const d = days[day(back)];
+      d.hrv = { lastNightAvg: Math.round(around(hrv, 6)) };
+      d.restingHeartRate = Math.round(around(pulse, 2));
+    }
+    Object.assign(days[day(0)], { summary: { bodyBattery: { maxValue: battery } },
+      sleep: { sleepTimeSeconds: hours * 3600, sleepScores: { overall: { value: score } } } });
   };
-  if (tilfelle === "normal") last(7.6, 84, 66, 50, 88);
-  if (tilfelle === "sliten") last(5.8, 52, 55, 54, 66);
+  if (tilfelle === "sliten") lastWeek(5.8, 52, 53, 55, 58);
+  else if (tilfelle === "hoyhrv") lastWeek(7.5, 82, 76, 50, 86);
+  else lastWeek(7.6, 84, 63, 51, 88);
   if (tilfelle === "mangler") {
     days[day(0)] = { sleep: null, hrv: null, restingHeartRate: null, summary: null,
       bodyBattery: null, stress: null, vo2Max: null };
@@ -42,10 +47,11 @@ export function demoData(tilfelle = "normal", now = new Date()) {
 
   const activities = [];
   const add = (back, time, typeKey, minutes, load) => activities.push({
-    activityId: activities.length + 1, activityType: { typeKey }, duration: minutes * 60,
+    activityId: activities.length + 1, activityType: { typeKey },
+    duration: Math.round(around(minutes, minutes * 0.2)) * 60,
     startTimeLocal: `${day(back)} ${time}:00`, activityTrainingLoad: load });
   for (let week = 16; week >= 0; week--) {
-    const extra = tilfelle === "sliten" && week === 0 ? 1.15 : 1;
+    const extra = tilfelle === "sliten" && week === 0 ? 1.15 : week === 0 ? 0.95 : 1;
     const load = (middle) => around(middle, middle * 0.3) * extra;
     add(week * 7 + 6, "17:30", "strength_training", 65, load(38));
     add(week * 7 + 5, "18:00", "road_biking", 95, load(125));

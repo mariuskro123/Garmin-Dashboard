@@ -18,17 +18,21 @@ adressen, men bare den som har frasen, ser dataene.
 
 Slik regnes tallene. Alt er egne anslag, ikke Garmin-tall:
 
-- **Normalnivå:** medianen av de siste 60 dagene. Normalområdet dekker omtrent to av tre dager. Det
-  kreves minst 14 målinger.
-- **Dagsform:** avviket fra normalen for HRV (50 %), hvilepuls (30 %) og Body Battery (20 %). 50 er
-  normalt. Mangler siste natt, regnes den ikke ut.
-- **Belastning:** Garmins belastningstall for øktene de siste 7 dagene, mot snittet av de fire ukene
-  før. Mye mer tid på styrke og klatring enn vanlig teller også, fordi puls trolig viser for lite der.
-- **Anbefaling:** lav dagsform, kort søvn, høy belastning og en hard økt siste døgn trekker mot roligere
-  trening. Usikre data gir aldri råd om en hard økt.
+- **HRV og hvilepuls:** snittet av de siste 7 nettene mot de 60 dagene før. Et avvik teller når det er
+  større enn et halvt standardavvik. Det kreves minst 4 av 7 netter og 30 av 60 dager.
+- **Dagsform:** HRV avgjør. Lav HRV alene er nok til å droppe en hard økt, og høy hvilepuls i tillegg
+  gjør utslaget sterkere. Uvanlig høy HRV (over ett standardavvik) er også et mulig varsel, men det
+  faglige grunnlaget for det er svakt.
+- **Trening:** de siste 7 dagene mot dine egne uker de siste 12 ukene. Mye er over 80 prosent av ukene.
+  Styrke og klatring telles i minutter for seg, fordi puls trolig viser for lite der.
+- **Belastning:** høy bare når treningen er høy og både HRV og hvilepuls avviker.
+- **Anbefaling:** svak dagsform, mye trening, kort søvn og en hard økt siste døgn trekker mot roligere
+  trening. Usikre data gir aldri råd om en hard økt. Body Battery vises, men teller ikke.
+
+Nederst på siden kan du se hvor ofte reglene ville slått ut på dagene du har lagret.
 
 Prøv siden lokalt med `python -m http.server -d docs` og åpne `http://localhost:8000/?demo`. Andre
-eksempler er `?demo=sliten` og `?demo=mangler`.
+eksempler er `?demo=sliten`, `?demo=hoyhrv` og `?demo=mangler`.
 
 ## Daglig henting
 

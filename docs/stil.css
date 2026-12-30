@@ -44,8 +44,8 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 #innhold { display: grid; gap: 16px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
 .varsel { grid-column: 1 / -1; border-left: 4px solid var(--obs); }
 .varsel strong { display: block; }
-.fliser { grid-column: 1 / -1; display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.tall { font-size: 3rem; font-weight: 700; line-height: 1.15; margin: 6px 0; white-space: nowrap; }
+.fliser { grid-column: 1 / -1; display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tall { font-size: 2.5rem; font-weight: 700; line-height: 1.15; margin: 6px 0; white-space: nowrap; }
 .tall small { font-size: 1rem; font-weight: 500; color: var(--svak); }
 .status { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .status::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--band); }
@@ -64,7 +64,7 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .anbefaling li { margin-bottom: 6px; }
 .anbefaling .svak { margin-top: 16px; }
 
-.maal { display: grid; grid-template-columns: 9.5rem 6.5rem minmax(120px, 1fr) 11.5rem; gap: 4px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--linje); }
+.maal { display: grid; grid-template-columns: 11.5rem 6.5rem minmax(100px, 1fr) 11.5rem; gap: 4px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--linje); }
 .maal:first-of-type { border-top: 0; }
 .maal .verdi { font-size: 1.2rem; font-weight: 700; white-space: nowrap; }
 .maal .status { font-size: .9rem; }
@@ -76,9 +76,14 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .okt:first-of-type { border-top: 0; }
 .stolpe { height: 10px; }
 .stolpe i { display: block; height: 100%; min-width: 3px; background: var(--merke); border-radius: 0 4px 4px 0; }
+summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+.historikk { display: grid; gap: 16px 32px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 12px; }
+.historikk h3 { margin: 0 0 6px; font-size: 1rem; }
+.historikk ul { padding-left: 20px; }
 footer { margin-top: 24px; display: grid; gap: 6px; max-width: 80ch; }
 
 @media (max-width: 1000px) {
+  .fliser { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rad, .rad.bred { grid-column: 1 / -1; }
 }
 @media (max-width: 640px) {
@@ -87,12 +92,12 @@ footer { margin-top: 24px; display: grid; gap: 6px; max-width: 80ch; }
   .hoyre { gap: 10px; }
   #innhold { gap: 12px; }
   .kort { padding: 16px; }
-  .fliser { gap: 8px; }
-  .flis { padding: 12px 10px; }
+  .fliser { gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flis { padding: 14px; }
   .flis h2 { font-size: .85rem; }
   .tall { font-size: 1.6rem; }
-  .tall small { font-size: .8rem; display: block; line-height: 1.3; }
-  .flis .status { font-size: .8rem; line-height: 1.25; align-items: flex-start; gap: 6px; }
+  .tall small { font-size: .85rem; }
+  .flis .status { font-size: .85rem; line-height: 1.25; align-items: flex-start; gap: 6px; }
   .flis .status::before { margin-top: 3px; }
   .flis .svak { font-size: .78rem; line-height: 1.35; }
   .bare-stor { display: none; }

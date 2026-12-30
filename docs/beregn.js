@@ -2,19 +2,24 @@
 // Grensene er egne anslag, ikke Garmin-tall. De er samlet i REGLER så de er lette å endre.
 
 export const REGLER = {
-  normalDager: 60, // normalnivået bygger på de siste 60 dagene
-  minstDager: 14, // færre målinger enn dette gir ikke noe normalnivå
-  godtGrunnlag: 28, // færre enn dette gir begrenset sikkerhet
-  vekt: { hrv: 0.5, hvilepuls: 0.3, bodyBattery: 0.2 }, // HRV teller mest i dagsformen
-  formUnder: 40, // 50 er normalt
-  formKlartUnder: 25,
+  // Kroppens svar: snittet av de siste 7 nettene mot de 60 dagene før dem
+  netter: 7,
+  minstNetter: 4,
+  normalDager: 60,
+  minstDager: 30,
+  avvik: 0.5, // standardavvik. Vanlig grense for HRV i idrett (AIS). For hvilepuls er den vårt valg
+  uvanligHoyHrv: 1, // standardavvik over snittet. Vårt valg, svakt faglig grunnlag
+  klartLavNatt: 2, // én natt så langt under snittet er nok til å droppe hard økt. Vårt valg
+  // Trening: siste 7 dager mot dine egne uker
+  uker: 12,
+  minstUker: 8,
+  lavUke: 0.2, // lavere enn de 20 prosent roligste ukene
+  hoyUke: 0.8, // høyere enn 80 prosent av ukene
+  minstForskjell: 0.1, // og minst 10 prosent fra en middels uke
+  // Resten
+  sovnMinstDager: 14,
   kortSovn: 5 * 3600,
-  belastningLav: 0.8, // siste 7 dager delt på en vanlig uke
-  belastningHoy: 1.3,
-  belastningMyeHoyere: 1.5,
-  muskelMinutter: 60, // så mye mer styrke og klatring enn vanlig før det teller
   timerMellomHarde: 48,
-  minstOkter: 4, // økter i de fire ukene vi sammenligner med
 };
 
 const DAY = 86_400_000;
@@ -41,84 +46,107 @@ export function quantile(sorted, q) {
   return sorted[low] + (sorted[Math.ceil(at)] - sorted[low]) * (at - low);
 }
 
-// --- Normalnivå ---
+// --- HRV og hvilepuls: sju netter mot de 60 dagene før ---
 
-// Midten er medianen. Normalområdet dekker omtrent to av tre dager, så enkeltdager med
-// ekstreme tall flytter det lite. «minst» hindrer at helt små utslag blir til avvik.
-export function normalLevel(values, minSpread) {
-  if (values.length < REGLER.minstDager) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = quantile(sorted, 0.5);
-  const spread = Math.max((quantile(sorted, 0.84) - quantile(sorted, 0.16)) / 2, minSpread);
-  return { middle, spread, low: middle - spread, high: middle + spread, count: values.length };
-}
-
-const MEASURES = {
-  hrv: { read: (d) => d?.hrv?.lastNightAvg, minSpread: 2, better: 1 },
-  hvilepuls: { read: (d) => d?.restingHeartRate, minSpread: 1, better: -1 },
-  bodyBattery: { read: (d) => d?.summary?.bodyBattery?.maxValue, minSpread: 3, better: 1 },
-  sovn: { read: (d) => d?.sleep?.sleepTimeSeconds, minSpread: 20 * 60, better: 1 },
+const SIGNALS = {
+  // HRV regnes på logaritmen, som er vanlig fordi tallene er skjevt fordelt.
+  hrv: { read: (d) => d?.hrv?.lastNightAvg, to: Math.log, from: Math.exp, minSd: 0.03 },
+  // Hvilepuls uten registrert søvn kan stamme fra våken tid. Da brukes den ikke.
+  hvilepuls: { read: (d) => (d?.sleep ? d.restingHeartRate : null), to: (x) => x, from: (x) => x, minSd: 1 },
 };
 
-function measure(days, today, name) {
-  const { read, minSpread, better } = MEASURES[name];
+const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length;
+
+function signal(days, today, name) {
+  const { read, to, from, minSd } = SIGNALS[name];
+  const collect = (first, count) => {
+    const values = [];
+    for (let n = first; n < first + count; n++) {
+      const value = read(days[addDays(today, -n)]);
+      if (isNumber(value) && value > 0) values.push(to(value));
+    }
+    return values;
+  };
+  const nights = collect(0, REGLER.netter);
+  const before = collect(REGLER.netter, REGLER.normalDager);
+  const night = read(days[today]);
+  const result = {
+    night: isNumber(night) ? night : null, nights: nights.length, count: before.length,
+    value: null, normal: null, side: null, veryHigh: false, nightLow: false,
+  };
+  if (nights.length >= REGLER.minstNetter) result.value = from(mean(nights));
+  if (before.length < REGLER.minstDager) return result;
+  const middle = mean(before);
+  const sd = Math.max(minSd,
+    Math.sqrt(before.reduce((sum, x) => sum + (x - middle) ** 2, 0) / (before.length - 1)));
+  result.normal = { low: from(middle - REGLER.avvik * sd), high: from(middle + REGLER.avvik * sd) };
+  if (result.value !== null) {
+    result.side = result.value < result.normal.low ? -1 : result.value > result.normal.high ? 1 : 0;
+    result.veryHigh = result.value > from(middle + REGLER.uvanligHoyHrv * sd);
+  }
+  result.nightLow = result.night !== null && result.night < from(middle - REGLER.klartLavNatt * sd);
+  return result;
+}
+
+// --- Dagsform. HRV avgjør, og hvilepuls kan forsterke ---
+
+export const FORM = {
+  under: { level: 2, title: "Lav", text: "HRV er lav og hvilepulsen høy" },
+  hrvLav: { level: 1, title: "Litt lav", text: "HRV er lavere enn normalt" },
+  nattLav: { level: 1, title: "Litt lav", text: "Svært lav HRV i natt" },
+  hrvHoy: { level: 1, title: "Usikker", text: "HRV er uvanlig høy" },
+  normal: { level: 0, title: "Normal", text: "HRV er som normalt" },
+  litHoy: { level: 0, title: "Normal", text: "HRV er litt over normalt" },
+};
+
+function readiness({ hrv, hvilepuls }) {
+  let state = null;
+  if (hrv.side !== null) {
+    if (hrv.side < 0) state = hvilepuls.side > 0 ? "under" : "hrvLav";
+    else if (hrv.nightLow) state = "nattLav";
+    else if (hrv.veryHigh) state = "hrvHoy";
+    else state = hrv.side > 0 ? "litHoy" : "normal";
+  }
+  return { state, level: state ? FORM[state].level : null };
+}
+
+// --- Søvn: siste natt mot medianen av de siste 60 dagene ---
+
+const sleepSeconds = (d) => d?.sleep?.sleepTimeSeconds;
+
+function sleepCard(days, today) {
   const history = [];
   for (let n = 1; n <= REGLER.normalDager; n++) {
-    const value = read(days[addDays(today, -n)]);
+    const value = sleepSeconds(days[addDays(today, -n)]);
     if (isNumber(value)) history.push(value);
   }
-  const value = read(days[today]);
-  const normal = normalLevel(history, minSpread);
-  const has = isNumber(value);
-  // Avvik: 0 er normalt, pluss er bedre, minus er dårligere.
-  const deviation = has && normal ? ((value - normal.middle) / normal.spread) * better : null;
-  const side = deviation === null || Math.abs(value - normal.middle) <= normal.spread
-    ? 0 : Math.sign(value - normal.middle);
-  return { value: has ? value : null, normal, deviation, side, better };
-}
-
-// --- Dagsform og søvn ---
-
-function readiness(measures) {
-  const used = Object.keys(REGLER.vekt).filter((name) => measures[name].deviation !== null);
-  if (used.length < 2) return { score: null, used, level: null };
-  let sum = 0;
-  let weight = 0;
-  for (const name of used) {
-    sum += clamp(measures[name].deviation, -2.5, 2.5) * REGLER.vekt[name];
-    weight += REGLER.vekt[name];
+  history.sort((a, b) => a - b);
+  let normal = null;
+  if (history.length >= REGLER.sovnMinstDager) {
+    const middle = quantile(history, 0.5);
+    // Normalområdet dekker omtrent to av tre netter, og er minst 20 minutter til hver side.
+    const spread = Math.max((quantile(history, 0.84) - quantile(history, 0.16)) / 2, 20 * 60);
+    normal = { middle, spread, low: middle - spread, high: middle + spread };
   }
-  const score = Math.round(50 + (20 * sum) / weight);
-  const level = score < REGLER.formKlartUnder ? 2 : score < REGLER.formUnder ? 1 : 0;
-  return { score, used, level };
-}
-
-export function formText({ score }) {
-  if (score < REGLER.formKlartUnder) return "klart under normalt";
-  if (score < REGLER.formUnder) return "litt under normalt";
-  return score > 100 - REGLER.formUnder ? "over normalt" : "som normalt";
-}
-
-function sleepCard(days, today, measured) {
-  const nights = [];
-  for (let n = 0; n < 7; n++) {
-    const seconds = MEASURES.sovn.read(days[addDays(today, -n)]);
-    if (isNumber(seconds)) nights.push(seconds);
-  }
-  const { value, deviation } = measured;
+  const seconds = sleepSeconds(days[today]);
+  const value = isNumber(seconds) ? seconds : null;
+  const deviation = value !== null && normal ? (value - normal.middle) / normal.spread : null;
   let level = null;
   if (value !== null && value < REGLER.kortSovn) level = 2;
   else if (deviation !== null) level = deviation < -2 ? 2 : deviation < -1 ? 1 : 0;
+  const week = [];
+  for (let n = 0; n < 7; n++) {
+    const night = sleepSeconds(days[addDays(today, -n)]);
+    if (isNumber(night)) week.push(night);
+  }
   const score = days[today]?.sleep?.sleepScores?.overall?.value;
   return {
-    ...measured, level,
-    score: isNumber(score) ? score : null,
-    weekAverage: nights.length >= 4 ? nights.reduce((a, b) => a + b, 0) / nights.length : null,
-    weekNights: nights.length,
+    value, normal, level, side: deviation === null || Math.abs(deviation) <= 1 ? 0 : Math.sign(deviation),
+    score: isNumber(score) ? score : null, weekAverage: week.length >= 4 ? mean(week) : null,
   };
 }
 
-// --- Økter og belastning ---
+// --- Trening: siste 7 dager mot dine egne uker ---
 
 export function sportOf(typeKey) {
   const key = String(typeKey ?? "");
@@ -151,32 +179,56 @@ function readSessions(activities, asOf, nowClock) {
 
 const total = (sessions, field) => sessions.reduce((sum, s) => sum + (s[field] ?? 0), 0);
 
-function loadCard(sessions, days, asOf) {
-  const week = sessions.filter((s) => s.beforeFetch < 7 * 24);
-  const before = sessions.filter((s) => s.beforeFetch >= 7 * 24 && s.beforeFetch < 35 * 24);
-  const firstDay = Object.keys(days).sort()[0];
-  const longEnough = firstDay !== undefined && asOf - Date.parse(firstDay) >= 35 * DAY;
-  const value = total(week, "load");
-  const usual = total(before, "load") / 4;
-  const muscle = week.filter((s) => s.muscle);
-  const muscleMinutes = total(muscle, "minutes");
-  const muscleUsual = total(before.filter((s) => s.muscle), "minutes") / 4;
-  const enough = longEnough && usual > 0
-    && before.filter((s) => s.load !== null).length >= REGLER.minstOkter;
-  const ratio = enough ? value / usual : null;
-  const moreMuscle = longEnough
-    && muscleMinutes - muscleUsual >= REGLER.muskelMinutter
-    && muscleMinutes > muscleUsual * REGLER.belastningHoy;
-  let level = null;
-  if (enough) {
-    level = ratio >= REGLER.belastningMyeHoyere ? 2
-      : ratio >= REGLER.belastningHoy || moreMuscle ? 1 : 0;
+// Plasser siste uke blant dine egne uker. side: -1 lav, 0 vanlig, 1 høy, null for lite data.
+function compareWeeks(value, weeks) {
+  const active = weeks.filter((w) => w > 0).length;
+  if (weeks.length < REGLER.minstUker || active < weeks.length / 3) {
+    return { value, normal: null, middle: null, side: null };
   }
+  const sorted = [...weeks].sort((a, b) => a - b);
+  const [low, middle, high] = [REGLER.lavUke, 0.5, REGLER.hoyUke].map((q) => quantile(sorted, q));
+  let side = 0;
+  if (value > high && value > middle * (1 + REGLER.minstForskjell)) side = 1;
+  if (value < low && value < middle * (1 - REGLER.minstForskjell)) side = -1;
+  return { value, normal: { low, high }, middle, side };
+}
+
+function training(sessions, days, asOf) {
+  const firstDay = Object.keys(days).sort()[0];
+  const history = firstDay === undefined ? 0 : Math.floor((asOf - Date.parse(firstDay)) / (7 * DAY));
+  const between = (from, to) => sessions.filter((s) => s.beforeFetch >= from * 24 && s.beforeFetch < to * 24);
+  const week = between(0, 7);
+  const earlier = [];
+  for (let n = 1; n <= Math.min(REGLER.uker, history - 1); n++) earlier.push(between(n * 7, n * 7 + 7));
+  const isMuscle = (s) => s.muscle;
+  const isPulse = (s) => !s.muscle;
+  const pulse = compareWeeks(total(week.filter(isPulse), "load"),
+    earlier.map((w) => total(w.filter(isPulse), "load")));
+  const muscle = compareWeeks(total(week.filter(isMuscle), "minutes"),
+    earlier.map((w) => total(w.filter(isMuscle), "minutes")));
+  const sides = [pulse.side, muscle.side].filter((side) => side !== null);
+  // Høy hvis én av dem er høy. Lav bare hvis ingen er vanlig eller høy.
+  const side = sides.length === 0 ? null : sides.includes(1) ? 1 : sides.includes(0) ? 0 : -1;
   return {
-    value, usual, ratio, level, moreMuscle, muscleMinutes, muscleUsual, longEnough,
-    muscleCount: muscle.length, count: week.length,
-    withoutLoad: week.filter((s) => s.load === null).length, week,
+    week, pulse, muscle, side, weeks: earlier.length,
+    withoutLoad: week.filter((s) => !s.muscle && s.load === null).length,
   };
+}
+
+// Belastning meldes som høy bare når treningen er høy og kroppen samtidig svarer.
+export const BELASTNING = {
+  hoy: { level: 2, title: "Høy", text: "Mye trening, og kroppen viser det" },
+  taales: { level: 0, title: "Mye trening", text: "Du ser ut til å tåle den" },
+  annet: { level: 1, title: "Uklar", text: "Noe annet enn trening kan belaste deg" },
+  vanlig: { level: 0, title: "Normal", text: "Vanlig treningsuke" },
+  lav: { level: 0, title: "Lav", text: "Mindre trening enn vanlig" },
+};
+
+function loadState(train, body) {
+  if (train.side === null || body.hrv.side === null || body.hvilepuls.side === null) return null;
+  const strained = body.hrv.side < 0 && body.hvilepuls.side > 0;
+  if (strained) return train.side > 0 ? "hoy" : "annet";
+  return train.side > 0 ? "taales" : train.side < 0 ? "lav" : "vanlig";
 }
 
 // Hard økt: blant den fjerdedelen med høyest belastning de siste 90 dagene.
@@ -224,16 +276,16 @@ const daysAgo = (session, today) => {
   return n === 0 ? "i dag" : n === 1 ? "i går" : `for ${n} dager siden`;
 };
 
-function recommend({ today, state, form, sleep, load, sessions, zones, measures }) {
+function recommend({ today, state, body, form, sleep, train, load, sessions, zones }) {
   const reasons = [];
   const doubts = [];
   if (state.age > 1) {
     return { kind: "ingen", title: "Ingen anbefaling i dag", sure: "ingen", reasons, doubts,
       text: `Dataene er ${state.age} dager gamle. De sier for lite om formen din nå.` };
   }
-  if (form.score === null && load.level === null) {
+  if (form.state === null && train.side === null) {
     return { kind: "ingen", title: "Ingen anbefaling i dag", sure: "ingen", reasons, doubts,
-      text: "Både dagsformen og den vanlige belastningen din mangler, så det er ikke noe å bygge på." };
+      text: "Det er for få netter med HRV og for få uker med trening til å vite hva som er normalt for deg." };
   }
 
   const hard = lastHard(sessions);
@@ -241,28 +293,38 @@ function recommend({ today, state, form, sleep, load, sessions, zones, measures 
   const muscleRecent = sessions.find((s) => s.muscle && s.hoursAgo < REGLER.timerMellomHarde);
   const trainedToday = sessions.find((s) => s.day === today && s.sport !== "gåtur");
 
-  let strain = 0;
-  if (form.score !== null) {
-    strain += form.level;
-    reasons.push(`Dagsformen er ${formText(form)} (${form.score} av 100, der 50 er normalt).`);
+  // HRV står først fordi den veier tyngst. Lav HRV alene er nok til å droppe hard økt.
+  let strain = form.level ?? 0;
+  const nights = "de siste 7 nettene";
+  if (form.state) {
+    reasons.push({
+      under: `HRV har vært lavere og hvilepulsen høyere enn normalt ${nights}.`,
+      hrvLav: `HRV har vært lavere enn normalt ${nights}. Hvilepulsen bekrefter det ikke, så dette er et svakere tegn.`,
+      nattLav: "HRV i natt var svært lav for deg, selv om snittet for uka er normalt.",
+      hrvHoy: `HRV har vært uvanlig høy ${nights}. Det kan være god restitusjon, men også et tegn på slitenhet. Forskningen er usikker, så rådet er litt forsiktig.`,
+      normal: `HRV har vært som normalt ${nights}.`,
+      litHoy: `HRV har vært litt over normalt ${nights}. Det teller verken for eller imot.`,
+    }[form.state]);
+  }
+  if (body.hvilepuls.side > 0 && form.state !== "under") {
+    reasons.push(`Hvilepulsen har vært litt høy ${nights}, men det er ikke nok alene.`);
+  }
+  if (train.side !== null) {
+    if (train.side > 0) strain += 1;
+    const what = train.pulse.side > 0 && train.muscle.side > 0 ? "Både belastningen og tiden på styrke og klatring er"
+      : train.muscle.side > 0 ? "Tiden på styrke og klatring er" : "Belastningen fra sykling, padel og andre økter er";
+    reasons.push(train.side > 0 ? `${what} høyere enn i de fleste av ukene dine.`
+      : train.side < 0 ? "Du har trent mindre enn i de fleste av ukene dine."
+        : "Du har trent omtrent som i en vanlig uke.");
+  }
+  if (load === "annet") {
+    reasons.push("Treningen forklarer trolig ikke avviket. Dårlig søvn, sykdom, alkohol eller stress kan gi samme utslag.");
   }
   if (sleep.level !== null) {
     strain += sleep.level;
     reasons.push(sleep.level === 0 ? "Du sov omtrent som vanlig eller mer."
       : sleep.value < REGLER.kortSovn ? "Du sov under fem timer."
         : sleep.level === 1 ? "Du sov kortere enn du pleier." : "Du sov mye kortere enn du pleier.");
-  }
-  if (load.level !== null) {
-    strain += load.level;
-    if (load.ratio >= REGLER.belastningHoy) {
-      reasons.push("Du har trent mer de siste 7 dagene enn i en vanlig uke.");
-    } else if (load.level > 0) {
-      reasons.push("Pulsbelastningen er ikke høy, men du har hatt klart mer styrke og klatring enn vanlig.");
-    } else if (load.ratio < REGLER.belastningLav) {
-      reasons.push("Du har trent mindre de siste 7 dagene enn i en vanlig uke.");
-    } else {
-      reasons.push("Belastningen de siste 7 dagene er som i en vanlig uke.");
-    }
   }
   if (hardRecent) {
     if (hardRecent.hoursAgo < 30) strain += 1;
@@ -276,21 +338,15 @@ function recommend({ today, state, form, sleep, load, sessions, zones, measures 
   // Hva vi er usikre på
   if (state.age === 1) doubts.push("Økter etter siste henting i går er ikke med.");
   if (!state.nightOk) doubts.push("Siste natt mangler.");
-  else if (form.score === null) doubts.push("For få målinger til å regne ut dagsformen.");
-  else {
-    const missing = Object.keys(REGLER.vekt).filter((name) => !form.used.includes(name));
-    const label = { hrv: "HRV", hvilepuls: "hvilepuls", bodyBattery: "Body Battery" };
-    if (missing.length) doubts.push(`Dagsformen er regnet uten ${missing.map((m) => label[m]).join(" og ")}.`);
-    if (form.used.some((name) => measures[name].normal.count < REGLER.godtGrunnlag)) {
-      doubts.push(`Normalnivået ditt bygger på færre enn ${REGLER.godtGrunnlag} målinger.`);
-    }
-  }
-  if (load.level === null) doubts.push("For få økter til å vite hva en vanlig uke er for deg.");
-  if (load.withoutLoad) doubts.push(`${load.withoutLoad} av øktene siste 7 dager mangler belastningstall.`);
+  else if (body.hrv.night === null) doubts.push("HRV for siste natt mangler.");
+  if (form.state === null) doubts.push("For få netter med HRV til å vurdere dagsformen.");
+  else if (body.hvilepuls.side === null) doubts.push("For få netter med hvilepuls.");
+  if (train.side === null) doubts.push("For få uker med trening til å vite hva som er vanlig for deg.");
+  if (train.withoutLoad) doubts.push(`${train.withoutLoad} av øktene siste 7 dager mangler belastningstall.`);
 
   // 0 hard, 1 vanlig, 2 rolig, 3 hvile
   let step = Math.min(strain, 3);
-  if (step === 0 && (hardRecent || doubts.length || form.score < 50)) step = 1;
+  if (step === 0 && (hardRecent || doubts.length)) step = 1;
   const pulse = easyPulse(zones);
   const easy = "Rolig sykling eller en gåtur på 30 til 60 minutter"
     + (pulse ? `, med puls under ${pulse}` : "");
@@ -314,10 +370,10 @@ function recommend({ today, state, form, sleep, load, sessions, zones, measures 
       : `${easy}.`;
     if (!pick) title = "Hold det rolig";
   }
-  if (form.score === null) {
+  if (!state.nightOk || form.state === null) {
     return { kind: "usikker", title: "For lite data til en sikker anbefaling", sure: "lav",
       text: trainedToday ? `${title}. ${text}`
-        : `Et forsiktig forslag ut fra ${load.level === null ? "det som finnes" : "treningen alene"}: ${title.toLowerCase()}${step < 2 ? " hvis du kjenner deg uthvilt" : ""}. ${text}`,
+        : `Et forsiktig forslag ut fra det som finnes: ${title.toLowerCase()}${step < 2 ? " hvis du kjenner deg uthvilt" : ""}. ${text}`,
       reasons, doubts };
   }
   return { kind: ["hard", "vanlig", "rolig", "hvile"][step], title, text, reasons, doubts,
@@ -329,25 +385,37 @@ function recommend({ today, state, form, sleep, load, sessions, zones, measures 
 export function analyse(data, now = new Date()) {
   const today = osloText(now).slice(0, 10);
   const fetched = osloText(new Date(data.fetchedAt));
-  const asOf = clock(fetched); // belastning regnes fram til siste henting, ikke lenger
+  const asOf = clock(fetched); // trening regnes fram til siste henting, ikke lenger
   const age = Math.round((Date.parse(today) - Date.parse(fetched.slice(0, 10))) / DAY);
 
-  const measures = {};
-  for (const name of Object.keys(MEASURES)) measures[name] = measure(data.days, today, name);
-  const nightOk = measures.sovn.value !== null;
-  // Uten registrert søvn kan hvilepuls og Body Battery stamme fra våken tid. Da brukes de ikke.
-  if (!nightOk) {
-    for (const name of Object.keys(REGLER.vekt)) {
-      Object.assign(measures[name], { value: null, deviation: null, side: 0 });
-    }
-  }
-  const state = { today, fetched, age, nightOk };
-  const form = readiness(measures);
-  const sleep = sleepCard(data.days, today, measures.sovn);
+  const body = { hrv: signal(data.days, today, "hrv"), hvilepuls: signal(data.days, today, "hvilepuls") };
+  const sleep = sleepCard(data.days, today);
+  const state = { today, fetched, age, nightOk: sleep.value !== null };
+  const form = readiness(body);
   const sessions = readSessions(data.activities, asOf, clock(osloText(now)));
-  const load = loadCard(sessions, data.days, asOf);
-  const advice = recommend({ today, state, form, sleep, load, sessions, measures,
+  const train = training(sessions, data.days, asOf);
+  const load = loadState(train, body);
+  const battery = data.days[today]?.summary?.bodyBattery?.maxValue;
+  const advice = recommend({ today, state, body, form, sleep, train, load, sessions,
     zones: data.heartRateZones });
-  const unknown = [...new Set(load.week.filter((s) => !s.sport).map((s) => s.name))];
-  return { state, measures, form, sleep, load, advice, unknown };
+  const unknown = [...new Set(train.week.filter((s) => !s.sport).map((s) => s.name))];
+  return { state, body, form, sleep, train, load, advice, unknown,
+    battery: state.nightOk && isNumber(battery) ? battery : null };
+}
+
+// Hva reglene ville sagt på hver av de tidligere dagene. Dager uten nok data hoppes over.
+export function history(data) {
+  const counts = { dager: 0, belastning: {}, form: {}, raad: {} };
+  const last = osloText(new Date(data.fetchedAt)).slice(0, 10);
+  for (const day of Object.keys(data.days).sort()) {
+    if (day > last) break;
+    const morning = new Date(`${day}T08:00:00Z`);
+    const { form, load, advice } = analyse({ ...data, fetchedAt: morning.toISOString() }, morning);
+    if (!load || !form.state) continue;
+    counts.dager += 1;
+    counts.belastning[load] = (counts.belastning[load] ?? 0) + 1;
+    counts.form[form.state] = (counts.form[form.state] ?? 0) + 1;
+    counts.raad[advice.kind] = (counts.raad[advice.kind] ?? 0) + 1;
+  }
+  return counts;
 }
