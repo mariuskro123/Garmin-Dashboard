@@ -4,7 +4,7 @@ Metoden er valgt fordi alle nettlesere har den innebygd (WebCrypto):
   1. PBKDF2 (SHA-256) gjør frasen om til en nøkkel. De mange rundene gjør gjetting tregt.
   2. AES-256-GCM krypterer, og avslører om filen er endret eller frasen er feil.
 Før kryptering blir dataene gjort om til JSON og pakket med gzip.
-tests/las_opp.mjs viser hvordan nettleseren låser opp filen.
+docs/las_opp.js viser hvordan nettleseren låser opp filen.
 """
 
 from __future__ import annotations

@@ -257,9 +257,10 @@ class EncryptionTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "krever Node")
     def test_webcrypto_can_unlock(self):
         data = {"tekst": "æøå", "tall": [1, None, 2.5]}
-        code = (f"import {{ lasOpp }} from {json.dumps((ROOT / 'tests/las_opp.mjs').as_uri())};"
+        module = json.dumps((ROOT / "docs/las_opp.js").as_uri())
+        code = (f"import {{ importPassphrase, lasOpp }} from {module};"
                 "const [box, phrase] = JSON.parse(process.argv[1]);"
-                "try { console.log(JSON.stringify(await lasOpp(box, phrase))) }"
+                "try { console.log(JSON.stringify(await lasOpp(box, await importPassphrase(phrase)))) }"
                 "catch (e) { console.log(e.name) }")
 
         def unlock(phrase):

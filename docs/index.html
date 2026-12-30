@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <!-- Siden får bare hente den krypterte filen. Den har ikke lov til å sende noe andre steder. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src https://raw.githubusercontent.com/mariuskro123/Garmin-Dashboard/; form-action 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b0b0c">
+  <title>I dag</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="stil.css">
+  <script type="module" src="side.js"></script>
+</head>
+<body>
+  <main id="las" class="las" hidden>
+    <form id="skjema" class="kort">
+      <h1>Treningsdashboard</h1>
+      <p>Dataene er kryptert. De låses opp her i nettleseren, og passordfrasen sendes aldri noe sted.</p>
+      <!-- Uten «name» kan feltene aldri havne i en adresse. Brukernavnet er for passordlagring i nettleseren. -->
+      <input class="skjult" type="text" autocomplete="username" value="garmin-dashboard" tabindex="-1" aria-hidden="true" readonly>
+      <label for="frase">Passordfrase</label>
+      <input id="frase" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
+      <label class="vis"><input id="vis" type="checkbox"> Vis frasen</label>
+      <button id="apne" class="hoved">Lås opp</button>
+      <p id="melding" class="melding" role="alert"></p>
+      <p class="svak"><a href="?demo">Se siden med demodata</a></p>
+    </form>
+  </main>
+
+  <div id="app" hidden>
+    <p id="demo" class="demo" hidden><strong>DEMODATA</strong> Alle tallene er oppdiktet.</p>
+    <header>
+      <div><h1>I dag</h1><p id="dato" class="svak"></p></div>
+      <div class="hoyre"><p id="oppdatert" class="svak"></p><button id="laas" type="button">Lås</button></div>
+    </header>
+    <main id="innhold"></main>
+    <footer id="bunn" class="svak"></footer>
+  </div>
+  <noscript>Siden trenger JavaScript for å låse opp dataene.</noscript>
+</body>
+</html>
