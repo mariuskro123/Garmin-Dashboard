@@ -1,5 +1,39 @@
 # Garmin-Dashboard
 
+## Nettsiden «I dag»
+
+Siden ligger i mappen `docs` og er laget for GitHub Pages. Den henter den krypterte filen fra grenen
+`data` og låser den opp i nettleseren. Passordfrasen sendes aldri noe sted og lagres ikke av siden.
+Nettleserens egen passordlagring kan huske den. Ny henting vises uten at siden må publiseres på nytt.
+
+**Slå på siden:** Settings -> Pages -> Deploy from a branch -> `main` og `/docs`. Alle kan åpne
+adressen, men bare den som har frasen, ser dataene.
+
+| Fil | Innhold |
+|---|---|
+| `docs/beregn.js` | Beregningene og reglene bak anbefalingen. Grensene står samlet i `REGLER` |
+| `docs/side.js` | Opplåsing og visning |
+| `docs/las_opp.js` | Dekryptering |
+| `docs/demo.js` | Oppdiktede data |
+
+Slik regnes tallene. Alt er egne anslag, ikke Garmin-tall:
+
+- **HRV og hvilepuls:** snittet av de siste 7 nettene mot de 60 dagene før. Et avvik teller når det er
+  større enn et halvt standardavvik. Det kreves minst 4 av 7 netter og 30 av 60 dager.
+- **Dagsform:** HRV avgjør. Lav HRV alene er nok til å droppe en hard økt, og høy hvilepuls i tillegg
+  gjør utslaget sterkere. Uvanlig høy HRV (over ett standardavvik) er også et mulig varsel, men det
+  faglige grunnlaget for det er svakt.
+- **Trening:** de siste 7 dagene mot dine egne uker de siste 12 ukene. Mye er over 80 prosent av ukene.
+  Styrke og klatring telles i minutter for seg, fordi puls trolig viser for lite der.
+- **Belastning:** høy bare når treningen er høy og både HRV og hvilepuls avviker.
+- **Anbefaling:** svak dagsform, mye trening, kort søvn og en hard økt siste døgn trekker mot roligere
+  trening. Usikre data gir aldri råd om en hard økt. Body Battery vises, men teller ikke.
+
+Nederst på siden kan du se hvor ofte reglene ville slått ut på dagene du har lagret.
+
+Prøv siden lokalt med `python -m http.server -d docs` og åpne `http://localhost:8000/?demo`. Andre
+eksempler er `?demo=sliten`, `?demo=hoyhrv` og `?demo=mangler`.
+
 ## Daglig henting
 
 Workflowen **Hent Garmin-data** kjører hver morgen kl. 08.17 norsk tid. Den kan også startes for
@@ -24,7 +58,7 @@ tidligere, kan fortsatt åpnes med den gamle frasen.
 
 ### Innholdet i filen
 
-`tests/las_opp.mjs` viser hvordan en nettleser låser opp filen. Innholdet er:
+`docs/las_opp.js` viser hvordan nettleseren låser opp filen. Innholdet er:
 
 - `fetchedAt`: tidspunktet for siste vellykkede henting
 - `days`: én post per dato med `sleep`, `hrv`, `restingHeartRate`, `bodyBattery`, `stress`, `vo2Max`
@@ -45,4 +79,5 @@ Koden kan testes uten nøkkel, mot oppdiktede data:
 ```shell
 pip install -r requirements.txt
 python -m unittest discover tests
+node --test tests/test_beregn.mjs
 ```
