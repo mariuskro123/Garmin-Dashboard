@@ -23,10 +23,11 @@ try {
   say("Pulssone CYCLING eller DEFAULT", data.heartRateZones.some((z) => ["CYCLING", "DEFAULT"].includes(z.sport) && typeof z.zone3Floor === "number"));
   const named = acts.filter((a) => /padel/i.test(a.activityName ?? ""));
   say("Økt med padel i navnet", named.length);
-  for (const k of ["tennis", "tennis_v2", "racket", "racquet", "squash", "platform", "pickleball", "badminton", "other", "cardio", "hiit", "multi_sport", "walking", "running"]) {
-    say(`Type med ${k} finnes`, acts.some((a) => String(a.activityType?.typeKey).includes(k)));
-    say(`Padel i navnet og type med ${k}`, named.some((a) => String(a.activityType?.typeKey).includes(k)));
-  }
+  const types = new Set(named.map((a) => String(a.activityType?.typeKey)));
+  say("Padel har bare én type", types.size === 1);
+  for (const k of ["paddel", "paddle", "ball", "sport", "game", "court", "indoor", "fitness"]) say(`Padel-typen inneholder ${k}`, [...types].some((t) => t.includes(k)));
+  say("Alle økter av padel-typen har padel i navnet", acts.filter((a) => types.has(String(a.activityType?.typeKey))).every((a) => named.includes(a)));
+  say("Andre enn padel, gåing og løping", acts.some((a) => { const t = String(a.activityType?.typeKey); return !sportOf(t) && !types.has(t) && !/walking|running|hiking/.test(t); }));
   for (const h of [0, 24, 72]) analyse(data, new Date(Date.parse(data.fetchedAt) + h * 3.6e6));
   say("Beregningene kjører uten feil", true);
 } catch (e) { console.log(`Feilet (${e?.name})`); process.exit(1); }
