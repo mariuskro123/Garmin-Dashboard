@@ -1,0 +1,32 @@
+name: Test Garmin-tilkobling
+
+# Startes bare for hånd: Actions -> Test Garmin-tilkobling -> Run workflow
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Hent koden
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Sett opp Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Installer Garmins offisielle pakker
+        run: python -m pip install --quiet -r requirements.txt
+
+      - name: Test tilkoblingen
+        env:
+          # Bare dette steget får nøkkelen.
+          GARMIN_PERSONAL_API_KEY: ${{ secrets.GARMIN_PERSONAL_API_KEY }}
+        run: python scripts/garmin_test.py
