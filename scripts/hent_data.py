@@ -22,10 +22,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import requests
-from garmin_personal_api import GarminPersonalApiClient, GarminPersonalApiError, HttpError
+from garmin_personal_api import GarminPersonalApiClient, GarminPersonalApiError
 
 import garmin_test
-from garmin_test import Stop, error_text, get_token, vis
+from garmin_test import RETRY_WAITS, Stop, error_text, get_token, is_temporary, vis
 from kryptering import WrongPassphrase, decrypt, encrypt, is_strong_enough
 
 PASSPHRASE_NAME = "DASHBOARD_PASSPHRASE"
@@ -35,7 +35,6 @@ FIRST_FETCH_DAYS = 184  # seks måneder
 REFETCH_DAYS = 14
 PAGE_SIZE = 100
 PAUSE_SECONDS = 1.0
-RETRY_WAITS = (30, 120)  # sekunder før andre og tredje forsøk
 
 # Trengs ikke i dashboardet, så de lagres ikke engang kryptert: navn, bilder, id-er og posisjon.
 REMOVE = {
@@ -57,11 +56,7 @@ def call(name: str, method, *args, **kwargs):
         try:
             return method(*args, **kwargs)
         except (requests.RequestException, GarminPersonalApiError, ValueError) as error:
-            temporary = isinstance(error, (requests.Timeout, requests.ConnectionError)) or (
-                isinstance(error, HttpError)
-                and (error.status_code == 429 or error.status_code >= 500)
-            )
-            if not temporary or wait is None:
+            if not is_temporary(error) or wait is None:
                 raise Stop(f"Klarte ikke å hente {name} fra Garmin ({error_text(error)}).") from None
             time.sleep(wait * PAUSE_SECONDS)
 

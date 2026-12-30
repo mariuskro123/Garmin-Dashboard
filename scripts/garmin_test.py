@@ -31,6 +31,7 @@ from garmin_personal_api import (
 )
 
 KEY_NAME = "GARMIN_PERSONAL_API_KEY"
+RETRY_WAITS = (30, 120)  # sekunder før andre og tredje forsøk ved midlertidige feil
 PAUSE_SECONDS = 1.0  # Garmin oppgir ingen grense for antall kall, så vi går rolig fram
 MAX_RANGE_DAYS = 366  # lengste periode vi prøver
 DAILY_LOOKBACK = 7  # så mange dager bakover vi leter i endepunkter som gir én dag
@@ -158,6 +159,24 @@ def error_text(error: Exception) -> str:
     return f"feiltype {type(error).__name__}"
 
 
+def is_temporary(error: Exception) -> bool:
+    """Feil som kan gå over av seg selv, slik at det er verdt å prøve igjen."""
+    if isinstance(error, HttpError):
+        return error.status_code == 429 or error.status_code >= 500
+    return isinstance(error, (requests.Timeout, requests.ConnectionError))
+
+
+def request_token(auth: PersonalApiAuthenticator, key: str) -> str:
+    for wait in RETRY_WAITS:
+        try:
+            return auth.obtain_token(key).access_token
+        except (HttpError, requests.RequestException) as error:
+            if not is_temporary(error):
+                raise
+        time.sleep(wait * PAUSE_SECONDS)
+    return auth.obtain_token(key).access_token
+
+
 def call(method, *args, **kwargs):
     """Kall Garmin rolig, med ett nytt forsøk hvis Garmin ber oss vente."""
     for attempt in (1, 2):
@@ -188,7 +207,7 @@ def get_token() -> str:
     with tempfile.TemporaryDirectory() as folder:
         with PersonalApiAuthenticator(bearer_token_cache_file=Path(folder) / "t") as auth:
             try:
-                token = auth.obtain_token(key).access_token
+                token = request_token(auth, key)
             except HttpError as error:
                 if error.status_code in (401, 403):
                     raise Stop(
