@@ -124,7 +124,7 @@ export function sportOf(typeKey) {
   const key = String(typeKey ?? "");
   if (key.includes("strength")) return "styrke";
   if (/climbing|bouldering/.test(key) && !/stair|floor/.test(key)) return "klatring";
-  if (/padel|paddelball/.test(key)) return "padel"; // Garmin kaller padel «paddelball»
+  if (/padd?el/.test(key)) return "padel"; // Garmin skriver «paddel» i typen
   if (/cycling|biking|ride/.test(key) && !key.includes("motor")) return "sykling";
   if (/walking|hiking/.test(key)) return "gåtur";
   if (key.includes("running")) return "løping";
