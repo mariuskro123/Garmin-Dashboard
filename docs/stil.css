@@ -84,7 +84,7 @@ footer { margin-top: 24px; display: grid; gap: 6px; max-width: 80ch; }
 
 /* Meny */
 nav { display: flex; gap: 4px; margin-right: auto; margin-left: 16px; }
-nav a { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; border-radius: 10px; color: var(--svak); text-decoration: none; font-weight: 600; }
+nav a { white-space: nowrap; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; border-radius: 10px; color: var(--svak); text-decoration: none; font-weight: 600; }
 nav a:hover { color: var(--tekst); }
 nav a[aria-current] { color: var(--tekst); background: var(--felt); }
 nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
@@ -161,6 +161,30 @@ dl div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 
 dt { color: var(--svak); }
 dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
+/* Restitusjon */
+.faser { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 40px; margin-top: 10px; }
+.fase { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: baseline; font-variant-numeric: tabular-nums; }
+.fase .stolpe { grid-row: 2; grid-column: 1 / -1; }
+.fase > :last-child { grid-column: 1 / -1; }
+.periode { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; margin-top: 8px; }
+.periode .valg { margin: 0; }
+.grafer { grid-column: 1 / -1; display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.setning { font-size: 1.1rem; font-weight: 600; line-height: 1.35; }
+figure.dag { margin-top: 6px; }
+figure.dag + .svak { margin-top: 8px; }
+.les { display: grid; }
+.les > * { grid-area: 1 / 1; }
+.les:not(.aktiv) .avlesning, .les.aktiv .setning { visibility: hidden; }
+.graf .normal { fill: var(--band); opacity: .45; }
+.graf .punkt { fill: var(--svak); }
+.graf .linje.dag { stroke-linecap: butt; }
+.tegn { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.tegn span { display: inline-flex; align-items: center; gap: 7px; }
+.tegn i { flex: none; width: 16px; }
+.nokkel-punkt { height: 8px; max-width: 8px; border-radius: 50%; background: var(--svak); }
+.nokkel-linje { height: 2px; background: var(--merke); }
+.nokkel-normal { height: 10px; border-radius: 2px; background: var(--band); opacity: .6; }
+
 @media (max-width: 1240px) {
   .rad.antall, .rad.loggkort { grid-column: 1 / -1; position: static; }
 }
@@ -168,11 +192,21 @@ dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .fliser { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rad, .rad.bred { grid-column: 1 / -1; }
   .fliser.nokkel { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grafer { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 800px) {
+  /* Menyen ligger nederst, der tommelen når den */
+  #app { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  nav { position: fixed; z-index: 2; inset: auto 0 0; margin: 0; gap: 0; background: var(--kort); border-top: 1px solid var(--linje); padding: 6px 14px calc(6px + env(safe-area-inset-bottom)); }
+  nav a { flex: 1; flex-direction: column; justify-content: center; gap: 2px; padding: 4px; font-size: .8rem; }
 }
 @media (max-width: 640px) {
-  #app { padding: 14px 14px 32px; }
+  #app { padding: 14px 14px calc(96px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 1.5rem; }
   header { align-items: flex-start; margin-bottom: 14px; }
+  header { gap: 10px; }
   .hoyre { gap: 10px; }
+  .hoyre button { padding: 8px 12px; }
   #innhold { gap: 12px; }
   .kort { padding: 16px; }
   .fliser { gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -198,10 +232,6 @@ dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .okt > :nth-child(4) { grid-row: 3; grid-column: 1 / -1; }
   .okt > :nth-child(5) { grid-row: 1; grid-column: 2; }
 
-  /* Menyen ligger nederst, der tommelen når den */
-  #app { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-  nav { position: fixed; z-index: 2; inset: auto 0 0; margin: 0; gap: 0; background: var(--kort); border-top: 1px solid var(--linje); padding: 6px 14px calc(6px + env(safe-area-inset-bottom)); }
-  nav a { flex: 1; flex-direction: column; justify-content: center; gap: 2px; padding: 4px; font-size: .8rem; }
   .fliser.nokkel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nokkel > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .side { gap: 12px; }
@@ -218,4 +248,14 @@ dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .loggrad .distanse { grid-column: 2; }
   .loggrad .tid { grid-column: 3; }
   .sone { grid-template-columns: 8.2rem minmax(30px, 1fr) 6.2rem; gap: 8px; font-size: .9rem; }
+
+  .faser { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 6px; }
+  .fase { grid-template-columns: 3.4rem minmax(40px, 1fr) 2.6rem 5.6rem; gap: 12px; align-items: center; padding: 5px 0; }
+  .fase .stolpe, .fase > :last-child { grid-row: auto; grid-column: auto; }
+  .fase strong, .fase > :last-child { text-align: right; white-space: nowrap; }
+  .grafer { gap: 12px; }
+  .periode { margin-top: 4px; }
+  .periode .valg { width: 100%; padding: 0; gap: 6px; }
+  .periode button { flex: 1; padding: 8px 6px; }
+  .setning { font-size: 1rem; }
 }

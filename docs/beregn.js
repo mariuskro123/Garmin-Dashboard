@@ -1,4 +1,4 @@
-// Alle beregninger bak siden «I dag». Ingen visning her, så reglene kan testes for seg.
+// Alle beregninger bak siden «I dag». «Restitusjon» bruker de samme. Ingen visning her, så reglene kan testes for seg.
 // Grensene er egne anslag, ikke Garmin-tall. De er samlet i REGLER så de er lette å endre.
 
 export const REGLER = {
@@ -35,7 +35,7 @@ const osloFormat = new Intl.DateTimeFormat("sv-SE", {
 });
 export const osloText = (date) => osloFormat.format(date); // «2026-12-30 08:17:00»
 const clock = (text) => Date.parse(`${text.slice(0, 19).replace(" ", "T")}Z`); // bare til å regne avstander
-const addDays = (day, n) => new Date(Date.parse(day) + n * DAY).toISOString().slice(0, 10);
+export const addDays = (day, n) => new Date(Date.parse(day) + n * DAY).toISOString().slice(0, 10);
 
 const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -55,9 +55,10 @@ const SIGNALS = {
   hvilepuls: { read: (d) => (d?.sleep ? d.restingHeartRate : null), to: (x) => x, from: (x) => x, minSd: 1 },
 };
 
-const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length;
+export const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length;
 
-function signal(days, today, name) {
+// Brukes også av «Restitusjon», så sidene alltid regner likt.
+export function signal(days, today, name) {
   const { read, to, from, minSd } = SIGNALS[name];
   const collect = (first, count) => {
     const values = [];
@@ -114,7 +115,7 @@ function readiness({ hrv, hvilepuls }) {
 
 const sleepSeconds = (d) => d?.sleep?.sleepTimeSeconds;
 
-function sleepCard(days, today) {
+export function sleepCard(days, today) {
   const history = [];
   for (let n = 1; n <= REGLER.normalDager; n++) {
     const value = sleepSeconds(days[addDays(today, -n)]);

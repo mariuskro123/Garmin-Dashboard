@@ -40,6 +40,7 @@ export function demoData(tilfelle = "normal", now = new Date()) {
   if (tilfelle === "sliten") lastWeek(5.8, 52, 53, 55, 58);
   else if (tilfelle === "hoyhrv") lastWeek(7.5, 82, 76, 50, 86);
   else lastWeek(7.6, 84, 63, 51, 88);
+  addNights(days, day);
   if (tilfelle === "mangler") {
     days[day(0)] = { sleep: null, hrv: null, restingHeartRate: null, summary: null,
       bodyBattery: null, stress: null, vo2Max: null };
@@ -69,6 +70,33 @@ export function demoData(tilfelle = "normal", now = new Date()) {
     - Date.parse(`${morning.replace(" ", "T")}Z`))) : now;
   return { version: 1, fetchedAt: fetched.toISOString(), days, activities, activityDetails,
     heartRateZones: [{ sport: "DEFAULT", zone3Floor: 140 }] };
+}
+
+// Søvnfaser, eldre netter og noen hull. Har egne «tilfeldige» tall, som addDetails.
+function addNights(days, day) {
+  let seed = 41;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const around = (middle, spread) => middle + (random() + random() + random() - 1.5) * spread;
+  for (let back = 183; back > 120; back--) {
+    days[day(back)] = {
+      sleep: { sleepTimeSeconds: Math.round(around(6.9, 1.4) * 3600), sleepScores: { overall: { value: Math.round(around(74, 16)) } } },
+      hrv: { lastNightAvg: Math.round(around(58, 13)) }, restingHeartRate: Math.round(around(53, 4)),
+      summary: { bodyBattery: { maxValue: Math.round(around(77, 20)) } }, bodyBattery: null, stress: null, vo2Max: null,
+    };
+  }
+  for (let back = 183; back >= 0; back--) {
+    const key = day(back);
+    const d = days[key];
+    const total = d.sleep.sleepTimeSeconds = Math.round(d.sleep.sleepTimeSeconds / 60) * 60;
+    const deep = Math.round(total * around(0.18, 0.08) / 60) * 60;
+    const rem = Math.round(total * around(0.22, 0.08) / 60) * 60;
+    const awake = Math.round(around(22, 26)) * 60;
+    Object.assign(d.sleep, { deepSleepSeconds: deep, remSleepSeconds: rem, lightSleepSeconds: total - deep - rem,
+      awakeSleepSeconds: awake });
+  }
+  for (const back of [12, 38, 39, 70, 71, 72, 73, 74, 118, 150]) { // netter uten klokke
+    days[day(back)] = { ...days[day(back)], sleep: null, hrv: null, restingHeartRate: null, summary: null };
+  }
 }
 
 // Øktdetaljer med samme feltnavn som Garmin bruker. Har egne «tilfeldige» tall, så «I dag» ikke endres.

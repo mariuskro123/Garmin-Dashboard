@@ -15,10 +15,12 @@ adressen, men bare den som har frasen, ser dataene.
 | `docs/side.js` | Opplåsing, bytte av side og visningen av «I dag» |
 | `docs/trening.js` | Beregningene bak «Trening»: økter per uke, øktdetaljer og hva som mangler |
 | `docs/trening_side.js`, `docs/graf.js` | Visningen av «Trening» og kurvene |
+| `docs/helse.js`, `docs/helse_side.js` | Beregningene og visningen av «Restitusjon» |
+| `docs/felles.js` | Deler og tekster som flere sider bruker, så de alltid sier det samme |
 | `docs/las_opp.js` | Dekryptering |
 | `docs/demo.js` | Oppdiktede data |
 
-Begge sidene er samme nettside, og delen etter `#` i adressen bestemmer hva som vises. Derfor trengs
+Alle sidene er samme nettside, og delen etter `#` i adressen bestemmer hva som vises. Derfor trengs
 frasen bare én gang, helt til du låser, lukker eller laster siden på nytt.
 
 ### «I dag»
@@ -46,6 +48,16 @@ Nederst på siden kan du se hvor ofte reglene ville slått ut på dagene du har 
 - **Øktdetaljer:** Garmins egne tall. Siden sier fra når noe viktig mangler.
 - **Din vurdering:** anstrengelse (1 til 10) og følelse, hvis du svarte på klokka. Den vises, men
   brukes ikke i belastningen.
+
+### «Restitusjon»
+
+HRV, hvilepuls og søvn på én side. Tallene og normalområdene regnes av de samme funksjonene som på
+«I dag», også for de eldre nettene i grafene.
+
+- **Øverst:** snittet av 7 netter for HRV og hvilepuls, og søvnen, søvnscoren og søvnfasene fra siste natt.
+- **Grafene:** 30 dager, 90 dager eller 6 måneder. Linjen er snittet av de siste 7 nettene, og krever
+  minst 4 med data. Netter uten data er hull, aldri null.
+- **«Ellers i perioden»:** den siste uka sammenlignes med de tidligere nettene i perioden du har valgt.
 
 ### Prøv lokalt
 
@@ -102,5 +114,5 @@ Koden kan testes uten nøkkel, mot oppdiktede data:
 ```shell
 pip install -r requirements.txt
 python -m unittest discover tests
-node --test tests/test_beregn.mjs tests/test_trening.mjs
+node --test tests/test_beregn.mjs tests/test_trening.mjs tests/test_helse.mjs
 ```

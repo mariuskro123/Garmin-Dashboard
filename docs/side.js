@@ -1,58 +1,20 @@
-// Opplåsing, bytte av side og visningen av «I dag». Siden «Trening» ligger i trening_side.js.
+// Opplåsing, bytte av side og visningen av «I dag». «Trening» ligger i trening_side.js,
+// og «Restitusjon» i helse_side.js.
 import { analyse, BELASTNING, FORM, history, osloText, REGLER } from "./beregn.js";
-import { bar, date, el, klokke, number, shortHours } from "./felles.js";
+import { bar, date, el, hrvLevel, hrvText, klokke, number, onlyBig, plain, pulseLevel, pulseText, shortHours,
+  sleepText, status, tile, warnings } from "./felles.js";
+import { restitusjonSide } from "./helse_side.js";
 import { importPassphrase, lasOpp } from "./las_opp.js";
 import { treningSide } from "./trening_side.js";
 
 const DATA_URL = "https://raw.githubusercontent.com/mariuskro123/Garmin-Dashboard/data/garmin.json";
-const HENT_URL = "https://github.com/mariuskro123/Garmin-Dashboard/actions/workflows/hent-data.yml";
 const $ = (id) => document.getElementById(id);
 let passphraseKey = null; // ligger bare i minnet og forsvinner når siden lukkes
 let lastLoad = 0;
 
 class Melding extends Error {} // feil med en tekst som kan vises
 
-const STATUS = ["bra", "obs", "darlig"];
-const status = (level, text) => el("span", `status ${STATUS[level] ?? ""}`, text);
-
 // --- Delene av siden ---
-
-function warning(title, ...text) {
-  return el("section", "kort varsel", el("strong", "", title), ...text);
-}
-
-function warnings({ state }) {
-  const link = (text) => Object.assign(el("a", "", text), { href: HENT_URL, rel: "noreferrer" });
-  if (state.age > 1) {
-    return [warning(`Dataene er ${state.age} dager gamle`,
-      "Den daglige hentingen har stoppet. ", link("Se hva som er galt i GitHub"), ".")];
-  }
-  if (state.nightOk) return [];
-  if (state.age === 1) {
-    return [warning("Siste natt mangler",
-      "Dagens data er ikke hentet ennå. Det skjer vanligvis litt etter kl. 08.17.")];
-  }
-  return [warning("Siste natt mangler",
-    "Klokka var trolig ikke synkronisert da dataene ble hentet, eller den ble ikke brukt i natt. "
-    + "Synkroniser klokka, og ", link("start hentingen på nytt"), ".")];
-}
-
-function tile(title, value, unit, state, ...notes) {
-  return el("section", "kort flis", el("h2", "", title),
-    el("p", "tall", value, unit ? el("small", "", ` ${unit}`) : null), state,
-    ...notes.map(([text, big]) => el("p", `svak${big ? " bare-stor" : ""}`, text)));
-}
-
-const plain = (text) => [text];
-const onlyBig = (text) => [text, true]; // vises bare på store skjermer
-
-function hrvText({ hrv }) {
-  if (hrv.value === null) return "For få netter";
-  if (hrv.side === null) return "Normalnivå mangler";
-  if (hrv.veryHigh) return "Uvanlig høy";
-  return hrv.side < 0 ? "Lavere enn normalt" : hrv.side > 0 ? "Litt over normalt" : "Som normalt";
-}
-const hrvLevel = ({ hrv }) => (hrv.side === null ? null : hrv.side < 0 || hrv.veryHigh ? 1 : 0);
 
 function tiles({ body, form, sleep, train, load, state }) {
   const known = state.nightOk && form.state;
@@ -69,11 +31,9 @@ function tiles({ body, form, sleep, train, load, state }) {
     onlyBig("Målt av Garmin. Både for lav og uvanlig høy kan være et varsel."));
 
   const usualSleep = sleep.normal ? `Normalt ${shortHours(sleep.normal.middle)}.` : "Normalnivå mangler.";
-  const sleepText = sleep.level === 0 && sleep.side > 0 ? "Lengre enn normalt"
-    : ["Som normalt", "Kortere enn normalt", "Mye kortere enn normalt"][sleep.level] ?? "For få netter";
   const sleepTile = sleep.value === null
     ? tile("Søvn", "–", "", status(null, "Siste natt mangler"), plain(usualSleep))
-    : tile("Søvn", shortHours(sleep.value), "timer", status(sleep.level, sleepText), plain(usualSleep),
+    : tile("Søvn", shortHours(sleep.value), "timer", status(sleep.level, sleepText(sleep)), plain(usualSleep),
       onlyBig((sleep.score === null ? "" : `Søvnscore fra Garmin: ${sleep.score}. `)
         + (sleep.weekAverage === null ? "" : `Snitt siste uke: ${shortHours(sleep.weekAverage)}.`)));
 
@@ -126,15 +86,13 @@ function measureRow(name, source, value, normal, format, state, unit = "") {
 function numbersCard({ body, sleep, train, battery }) {
   const { hrv, hvilepuls } = body;
   const nights = (signal) => `Snitt av ${signal.nights} netter, Garmin`;
-  const pulseText = hvilepuls.value === null || hvilepuls.side === null ? "For få netter"
-    : ["Lavere enn normalt", "Innenfor normalt", "Høyere enn normalt"][hvilepuls.side + 1];
   const week = ({ side }) => status(side === null ? null : side > 0 ? 1 : 0,
     side === null ? "For få uker" : ["Mindre enn vanlig", "Som vanlig", "Mer enn vanlig"][side + 1]);
   const minutes = (value) => shortHours(value * 60);
   return el("section", "kort rad bred", el("h2", "", "Tallene bak"),
     measureRow("HRV", nights(hrv), hrv.value, hrv.normal, number, status(hrvLevel(body), hrvText(body)), " ms"),
     measureRow("Hvilepuls", nights(hvilepuls), hvilepuls.value, hvilepuls.normal, (v) => number(v, 1),
-      status(hvilepuls.side === null ? null : hvilepuls.side > 0 ? 1 : 0, pulseText), " slag"),
+      status(pulseLevel(body), pulseText(body)), " slag"),
     measureRow("Søvn", "Siste natt, Garmin", sleep.value, sleep.normal, shortHours,
       status(sleep.level, sleep.value === null ? "Mangler" : sleep.side < 0 ? "Kortere enn normalt"
         : sleep.side > 0 ? "Lengre enn normalt" : "Innenfor normalt")),
@@ -199,25 +157,29 @@ function renderToday(data) {
 // --- Bytte av side ---
 // Adressen etter # styrer hva som vises. Siden lastes aldri på nytt, så frasen trengs bare én gang.
 
+const PAGES = {
+  idag: { title: "I dag", draw: renderToday },
+  trening: { title: "Trening", draw: (data, content, footer, id) => treningSide(data, id, content, footer) },
+  restitusjon: { title: "Restitusjon", draw: restitusjonSide },
+};
 let current = null; // dataene som vises nå
 let shown = null; // forrige adresse
 
 function show() {
   if (!current) return;
   const route = location.hash.slice(1);
-  const training = route.split("/")[0] === "trening";
+  const [name, id] = route.split("/");
+  const page = PAGES[name] ? name : "idag";
   const sameRoute = route === shown;
   const fromSession = /^trening\/./.test(shown ?? "");
   const now = osloText(new Date()).slice(0, 10);
-  const title = training ? treningSide(current, route.split("/")[1], $("innhold"), $("bunn")) : "I dag";
-  if (!training) renderToday(current);
-  document.title = title;
-  $("tittel").textContent = training ? "Trening" : "I dag";
-  $("dato").textContent = training ? "" : date(now, { weekday: "long", day: "numeric", month: "long" })
+  document.title = PAGES[page].draw(current, $("innhold"), $("bunn"), id) ?? PAGES[page].title;
+  $("tittel").textContent = PAGES[page].title;
+  $("dato").textContent = date(now, { weekday: "long", day: "numeric", month: "long" })
     .replace(/^./, (c) => c.toUpperCase());
-  $("dato").hidden = training;
+  $("dato").hidden = page === "trening";
   for (const link of document.querySelectorAll("#meny a")) {
-    if ((link.hash === "#trening") === training) link.setAttribute("aria-current", "page");
+    if (link.hash === `#${page}`) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   if (!sameRoute) {
