@@ -5,7 +5,8 @@ Bruk: python scripts/hent_data.py NY_FIL [GAMMEL_FIL]
   * Uten gammel fil hentes de siste seks månedene.
   * Med gammel fil hentes dagene siden sist, pluss de siste 14 dagene på nytt. Slik kommer
     også dager som ble endret eller synkronisert sent, med.
-  * Feiler ett eneste kall, skrives ingen fil. Da blir de gamle dataene liggende.
+  * Feiler ett av kallene for dager og økter, skrives ingen fil. Da blir de gamle dataene liggende.
+  * Feiler øktdetaljene, lagres resten likevel. Detaljene som mangler, prøves igjen neste gang.
 
 Loggen er offentlig. All utskrift går gjennom vis(), og ingen verdier skrives ut.
 """
@@ -26,6 +27,7 @@ from garmin_personal_api import GarminPersonalApiClient, GarminPersonalApiError
 
 import garmin_test
 from garmin_test import RETRY_WAITS, Stop, error_text, get_token, is_temporary, vis
+from fit_fil import read_fit
 from kryptering import WrongPassphrase, decrypt, encrypt, is_strong_enough
 
 PASSPHRASE_NAME = "DASHBOARD_PASSPHRASE"
@@ -57,7 +59,11 @@ def call(name: str, method, *args, **kwargs):
             return method(*args, **kwargs)
         except (requests.RequestException, GarminPersonalApiError, ValueError) as error:
             if not is_temporary(error) or wait is None:
-                raise Stop(f"Klarte ikke å hente {name} fra Garmin ({error_text(error)}).") from None
+                stop = Stop(f"Klarte ikke å hente {name} fra Garmin ({error_text(error)}).")
+                # Gjelder feilen bare dette ene svaret, og ikke tilgangen eller Garmin som helhet?
+                status = getattr(error, "status_code", None)
+                stop.only_this = not is_temporary(error) and status not in (401, 403)
+                raise stop from None
             time.sleep(wait * PAUSE_SECONDS)
 
 
@@ -71,7 +77,8 @@ def periods(start: date, end: date, max_days: int):
 
 def clean(value: object) -> object:
     if isinstance(value, dict):
-        return {k: clean(v) for k, v in value.items() if k not in REMOVE}
+        return {k: clean(v) for k, v in value.items()
+                if k not in REMOVE and not k.lower().endswith(("latitude", "longitude"))}
     if isinstance(value, list):
         return [clean(v) for v in value]
     return value
@@ -194,6 +201,53 @@ def fetch_activities(api: GarminPersonalApiClient, start: date, end: date, first
     return activities
 
 
+def fetch_details(api: GarminPersonalApiClient, activities: list, old: dict, start: date) -> dict:
+    """Gir {økt-id: detaljer}. Henter det som mangler, og nye tall for økter i perioden.
+
+    Nyere økter hentes på nytt fordi du kan legge inn egen vurdering i etterkant. Selve
+    øktfilen endrer seg ikke, så den lastes bare ned én gang.
+    """
+    details = {}
+    stopped = False
+    for activity in reversed(activities):  # nyeste først
+        key, day = str(activity["activityId"]), activity["startTimeLocal"][:10]
+        before = old.get(key)
+        if not stopped and (before is None or day >= start.isoformat()):
+            try:
+                before = fetch_detail(api, activity["activityId"], before)
+            except Stop as stop:
+                stopped = True
+                vis(f"::warning title=Øktdetaljer mangler::{stop} Resten lagres. Detaljene prøves "
+                    "igjen neste gang.")
+        if before is not None:
+            details[key] = before
+    if not stopped:
+        vis("øktdetaljer: hentet")
+    return details
+
+
+def fetch_detail(api: GarminPersonalApiClient, activity_id: int, before: dict | None) -> dict:
+    answer = call_or_none("øktdetaljer", api.get_activity, activity_id)
+    summary = (answer or {}).get("summaryDTO") if isinstance(answer, dict) else None
+    detail = dict(before or {})
+    if isinstance(summary, dict):
+        detail["summary"] = {k: v for k, v in clean(summary).items() if v is not None}
+    if detail.get("file") != "ok":
+        content = call_or_none("øktfil", api.download_activity, activity_id)
+        detail.update({"file": "mangler"} if content is None else read_fit(content))
+    return detail
+
+
+def call_or_none(name: str, method, activity_id: int):
+    """None når Garmin ikke har akkurat dette for økten, for eksempel ved manuelle økter."""
+    try:
+        return call(name, method, activity_id)
+    except Stop as stop:
+        if stop.only_this:
+            return None
+        raise
+
+
 def report(name: str, has_data: bool, first: bool) -> None:
     """Hver dag vises bare OK. Om data finnes, sies bare ved første henting av seks måneder."""
     vis(f"{name}: hentet" + ("" if has_data or not first else ", men ingen data i perioden"))
@@ -268,8 +322,10 @@ def run(new_file: Path, old_file: Path | None) -> None:
         activities = fetch_activities(api, start, today, first=not old)
         zones = clean(rows_from("pulssoner", call("pulssoner", api.get_heart_rate_zones)))
         report("pulssoner", bool(zones), not old)
+        data = merge(old, days, activities, zones, now)
+        data["activityDetails"] = fetch_details(
+            api, data["activities"], (old or {}).get("activityDetails", {}), start)
 
-    data = merge(old, days, activities, zones, now)
     box = encrypt(data, passphrase)
     if decrypt(box, passphrase) != data:
         raise Stop("Kontrollen av den krypterte filen feilet.")

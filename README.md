@@ -1,6 +1,6 @@
 # Garmin-Dashboard
 
-## Nettsiden «I dag»
+## Nettsiden
 
 Siden ligger i mappen `docs` og er laget for GitHub Pages. Den henter den krypterte filen fra grenen
 `data` og låser den opp i nettleseren. Passordfrasen sendes aldri noe sted og lagres ikke av siden.
@@ -12,9 +12,16 @@ adressen, men bare den som har frasen, ser dataene.
 | Fil | Innhold |
 |---|---|
 | `docs/beregn.js` | Beregningene og reglene bak anbefalingen. Grensene står samlet i `REGLER` |
-| `docs/side.js` | Opplåsing og visning |
+| `docs/side.js` | Opplåsing, bytte av side og visningen av «I dag» |
+| `docs/trening.js` | Beregningene bak «Trening»: ukesvolum, øktdetaljer og hva som mangler |
+| `docs/trening_side.js`, `docs/graf.js` | Visningen av «Trening» og kurvene |
 | `docs/las_opp.js` | Dekryptering |
 | `docs/demo.js` | Oppdiktede data |
+
+Begge sidene er samme nettside, og delen etter `#` i adressen bestemmer hva som vises. Derfor trengs
+frasen bare én gang, helt til du låser, lukker eller laster siden på nytt.
+
+### «I dag»
 
 Slik regnes tallene. Alt er egne anslag, ikke Garmin-tall:
 
@@ -31,6 +38,16 @@ Slik regnes tallene. Alt er egne anslag, ikke Garmin-tall:
 
 Nederst på siden kan du se hvor ofte reglene ville slått ut på dagene du har lagret.
 
+### «Trening»
+
+- **Ukesvolum:** tid per idrett, mandag til søndag. Distanse vises bare for sykling og løping.
+- **Idretter:** all sykling samles under Sykling. Alt utenom de fem idrettene havner i Annet.
+- **Øktdetaljer:** Garmins egne tall. Siden sier fra når noe viktig mangler.
+- **Din vurdering:** anstrengelse (1 til 10) og følelse, hvis du svarte på klokka. Den vises, men
+  brukes ikke i belastningen.
+
+### Prøv lokalt
+
 Prøv siden lokalt med `python -m http.server -d docs` og åpne `http://localhost:8000/?demo`. Andre
 eksempler er `?demo=sliten`, `?demo=hoyhrv` og `?demo=mangler`.
 
@@ -42,7 +59,9 @@ hånd: Actions -> **Hent Garmin-data** -> **Run workflow**.
 - Første gang hentes de siste seks månedene. Deretter hentes nye dager, og de siste 14 dagene på
   nytt for å få med endringer. Endringer i eldre dager blir ikke fanget opp.
 - Dataene krypteres og lagres som `garmin.json` i grenen `data`. Grenen har alltid bare én commit.
-- Feiler noe underveis, blir kjøringen rød, og de gamle dataene blir liggende urørt.
+- Feiler dager eller økter, blir kjøringen rød, og de gamle dataene blir liggende urørt. Feiler bare
+  øktdetaljene, lagres resten med en advarsel, og detaljene prøves igjen neste gang.
+- Første gang øktdetaljer hentes, kan det ta noen minutter.
 
 Workflowen trenger to secrets (Settings -> Secrets and variables -> Actions):
 
@@ -65,6 +84,9 @@ tidligere, kan fortsatt åpnes med den gamle frasen.
   og `summary`. `null` betyr at data mangler. For `vo2Max` betyr det bare at Garmin ikke har en verdi
   for den dagen.
 - `activities`: økter med blant annet `activityTrainingLoad` og `hrTimeInZone_1` til `_5`
+- `activityDetails`: detaljer per økt-id. `summary` er Garmins tall, også egen vurdering
+  (`directWorkoutRpe`, `directWorkoutFeel`). `laps`, `sets`, `climbs` og `curve` er lest fra øktfilen.
+  Kurvene er snitt over minst 10 sekunder. Alle økter har kurver, siden filen ikke blir for stor.
 - `heartRateZones`: pulssonene slik de er satt opp nå
 
 Feltnavnene inni hver post er Garmins egne. Navn, bilder, bruker-id og GPS-posisjon lagres ikke.
@@ -79,5 +101,5 @@ Koden kan testes uten nøkkel, mot oppdiktede data:
 ```shell
 pip install -r requirements.txt
 python -m unittest discover tests
-node --test tests/test_beregn.mjs
+node --test tests/test_beregn.mjs tests/test_trening.mjs
 ```

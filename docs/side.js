@@ -1,6 +1,8 @@
-// Opplåsing og visning. All tekst settes med textContent, aldri som HTML.
+// Opplåsing, bytte av side og visningen av «I dag». Siden «Trening» ligger i trening_side.js.
 import { analyse, BELASTNING, FORM, history, osloText, REGLER } from "./beregn.js";
+import { bar, date, el, klokke, number, shortHours } from "./felles.js";
 import { importPassphrase, lasOpp } from "./las_opp.js";
+import { treningSide } from "./trening_side.js";
 
 const DATA_URL = "https://raw.githubusercontent.com/mariuskro123/Garmin-Dashboard/data/garmin.json";
 const HENT_URL = "https://github.com/mariuskro123/Garmin-Dashboard/actions/workflows/hent-data.yml";
@@ -10,28 +12,6 @@ let lastLoad = 0;
 
 class Melding extends Error {} // feil med en tekst som kan vises
 
-// --- Tall og tekst ---
-
-const number = (value, digits = 0) => new Intl.NumberFormat("nb-NO",
-  { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
-function hours(seconds) {
-  const minutes = Math.round(seconds / 60);
-  return `${Math.floor(minutes / 60)} t ${minutes % 60} min`;
-}
-function shortHours(seconds) {
-  const minutes = Math.round(seconds / 60);
-  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
-}
-const klokke = (text) => text.slice(11, 16).replace(":", ".");
-const date = (day, options) => new Intl.DateTimeFormat("nb-NO", { timeZone: "UTC", ...options })
-  .format(new Date(day));
-
-function el(tag, className, ...children) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  node.append(...children.filter((c) => c !== null && c !== undefined));
-  return node;
-}
 const STATUS = ["bra", "obs", "darlig"];
 const status = (level, text) => el("span", `status ${STATUS[level] ?? ""}`, text);
 
@@ -194,29 +174,19 @@ function historyCard(data) {
 function weekCard({ train }) {
   const top = Math.max(...train.week.map((s) => s.load ?? 0), 1);
   const rows = train.week.map((s) => {
-    const bar = el("div", "stolpe");
-    if (s.load !== null) bar.append(el("i"));
-    if (s.load !== null) bar.firstChild.style.width = `${(s.load / top) * 100}%`;
     return el("div", "okt",
       el("span", "svak", date(s.day, { weekday: "short", day: "numeric", month: "short" })),
       el("span", "", s.name), el("span", "svak", s.minutes === null ? "–" : `${number(s.minutes)} min`),
-      bar, el("span", "", s.load === null ? "Mangler tall" : number(s.load),
+      s.load === null ? el("div") : bar(s.load / top), el("span", "", s.load === null ? "Mangler tall" : number(s.load),
         s.muscle && s.load !== null ? el("span", "svak", " trolig for lavt") : null));
   });
   return el("section", "kort rad full", el("h2", "", "Belastning per økt, siste 7 dager"),
     ...(rows.length ? rows : [el("p", "", "Ingen økter registrert.")]));
 }
 
-function render(data, isDemo) {
+function renderToday(data) {
   const result = analyse(data);
-  const { state, unknown } = result;
-  const today = date(state.today, { weekday: "long", day: "numeric", month: "long" });
-  $("dato").textContent = today.replace(/^./, (c) => c.toUpperCase());
-  const when = state.age === 0 ? "i dag" : state.age === 1 ? "i går"
-    : date(state.fetched.slice(0, 10), { day: "numeric", month: "long" });
-  $("oppdatert").textContent = `Oppdatert ${when} kl. ${klokke(state.fetched)}`;
-  $("demo").hidden = !isDemo;
-  $("laas").textContent = isDemo ? "Avslutt demo" : "Lås";
+  const { unknown } = result;
   $("innhold").replaceChildren(...warnings(result), tiles(result), adviceCard(result),
     numbersCard(result), weekCard(result), historyCard(data));
   $("bunn").replaceChildren(
@@ -224,8 +194,60 @@ function render(data, isDemo) {
       + "Belastning per økt er Garmins tall og bygger på puls."),
     ...(unknown.length ? [el("p", "", `Ukjent idrett: ${unknown.join(", ")}. Øktene teller med i `
       + "belastningen, men ikke som styrke eller klatring.")] : []));
+}
+
+// --- Bytte av side ---
+// Adressen etter # styrer hva som vises. Siden lastes aldri på nytt, så frasen trengs bare én gang.
+
+let current = null; // dataene som vises nå
+let shown = null; // forrige adresse
+
+function show() {
+  if (!current) return;
+  const route = location.hash.slice(1);
+  const training = route.split("/")[0] === "trening";
+  const sameRoute = route === shown;
+  const fromSession = /^trening\/./.test(shown ?? "");
+  const now = osloText(new Date()).slice(0, 10);
+  const title = training ? treningSide(current, route.split("/")[1], $("innhold"), $("bunn")) : "I dag";
+  if (!training) renderToday(current);
+  document.title = title;
+  $("tittel").textContent = training ? "Trening" : "I dag";
+  $("dato").textContent = training ? "" : date(now, { weekday: "long", day: "numeric", month: "long" })
+    .replace(/^./, (c) => c.toUpperCase());
+  $("dato").hidden = training;
+  for (const link of document.querySelectorAll("#meny a")) {
+    if ((link.hash === "#trening") === training) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if (!sameRoute) {
+    if (shown !== null) $("tittel").focus({ preventScroll: true });
+    // Tilbake fra en økt: gå til samme sted i øktloggen.
+    scrollTo(0, route === "trening" && fromSession ? lastListScroll : 0);
+  }
+  shown = route;
+}
+
+// Nettleseren kan flytte siden før hashchange kommer, så stedet i loggen huskes fortløpende.
+let lastListScroll = 0;
+addEventListener("scroll", () => {
+  if (shown === "trening" && location.hash === "#trening") lastListScroll = scrollY;
+}, { passive: true });
+addEventListener("hashchange", show);
+
+function render(data, isDemo) {
+  current = data;
+  const fetched = osloText(new Date(data.fetchedAt));
+  const today = osloText(new Date()).slice(0, 10);
+  const age = Math.round((Date.parse(today) - Date.parse(fetched.slice(0, 10))) / 86_400_000);
+  const when = age === 0 ? "i dag" : age === 1 ? "i går"
+    : date(fetched.slice(0, 10), { day: "numeric", month: "long" });
+  $("oppdatert").textContent = `Oppdatert ${when} kl. ${klokke(fetched)}`;
+  $("demo").hidden = !isDemo;
+  $("laas").textContent = isDemo ? "Avslutt demo" : "Lås";
   $("las").hidden = true;
   $("app").hidden = false;
+  show();
 }
 
 // --- Henting og opplåsing ---
