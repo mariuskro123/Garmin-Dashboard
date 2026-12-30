@@ -60,7 +60,9 @@ class FakeGarmin(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
     def do_POST(self):
-        self.reply(self.config.get("token_status", 200),
+        self.config["logins"] = self.config.get("logins", 0) + 1
+        waiting = self.config.get("token_errors")
+        self.reply(waiting.pop(0) if waiting else self.config.get("token_status", 200),
                    {"access_token": TOKEN, "token_type": "Bearer", "expires_in": 86400})
 
     def do_GET(self):
@@ -138,6 +140,7 @@ class FetchTest(unittest.TestCase):
                                           tzinfo=ZoneInfo("Europe/Oslo"))
         with (mock.patch.dict(os.environ, env, clear=True),
               mock.patch.object(hent_data, "PAUSE_SECONDS", 0),
+              mock.patch.object(garmin_test, "PAUSE_SECONDS", 0),
               mock.patch.object(hent_data, "datetime", clock),
               mock.patch.object(garmin_test, "_out", out),
               mock.patch.object(garmin_test, "_secrets", []),
@@ -224,6 +227,15 @@ class FetchTest(unittest.TestCase):
         self.fetch(broken={"stress": [(429, b""), (503, b"")]})
         data = self.fetch(broken={"hrv": [(204, b"")]})
         self.assertTrue(all(day["hrv"] is None for day in data["days"].values()))
+
+    def test_login_is_retried(self):
+        self.fetch(token_errors=[504, 429], logins=0)
+        self.assertEqual(self.config["logins"], 3)
+        self.assert_fails("HTTP 504", token_errors=[504] * 3, logins=0)
+        self.assertEqual(self.config["logins"], 3)
+        # En avvist nøkkel blir ikke bedre av å prøve igjen.
+        self.assert_fails("utløpt", token_errors=[401], logins=0)
+        self.assertEqual(self.config["logins"], 1)
 
     def test_key_and_passphrase_errors(self):
         self.assert_fails("API-nøkkelen mangler", key="")
