@@ -64,7 +64,7 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .anbefaling li { margin-bottom: 6px; }
 .anbefaling .svak { margin-top: 16px; }
 
-.maal { display: grid; grid-template-columns: 11.5rem 6.5rem minmax(100px, 1fr) 11.5rem; gap: 4px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--linje); }
+.maal { display: grid; grid-template-columns: minmax(0, 11.5rem) minmax(0, 6.5rem) minmax(60px, 1fr) minmax(0, 11.5rem); gap: 4px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--linje); }
 .maal:first-of-type { border-top: 0; }
 .maal .verdi { font-size: 1.2rem; font-weight: 700; white-space: nowrap; }
 .maal .status { font-size: .9rem; }
@@ -72,7 +72,7 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .linjal i { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: var(--band); }
 .linjal b { position: absolute; top: -4px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: var(--merke); border: 3px solid var(--kort); }
 
-.okt { display: grid; grid-template-columns: 8.5rem 7.5rem 6rem minmax(100px, 1fr) 11rem; gap: 4px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--linje); }
+.okt { display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(0, 7.5rem) minmax(0, 6rem) minmax(60px, 1fr) minmax(0, 11rem); gap: 4px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--linje); }
 .okt:first-of-type { border-top: 0; }
 .stolpe { height: 10px; }
 .stolpe i { display: block; height: 100%; min-width: 3px; background: var(--merke); border-radius: 0 4px 4px 0; }
